@@ -8,6 +8,7 @@ using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.SeasonalPicks.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 
@@ -33,13 +34,19 @@ public sealed class Candidate
     /// <summary>Every active season this movie matches, with its strength (drives the per-season playlists).</summary>
     public IReadOnlyDictionary<SeasonRule, double> SeasonMatches { get; init; } = new Dictionary<SeasonRule, double>();
 
-    /// <summary>Unwatched and released within NewReleaseDays.</summary>
+    /// <summary>Unwatched and released within NewReleaseDays (or a new season, below).</summary>
     public bool IsNewRelease { get; init; }
+
+    /// <summary>A show watched before, with a new season nobody has started.</summary>
+    public bool IsNewSeason { get; init; }
 
     /// <summary>First listed genre, used for the per-genre cap.</summary>
     public string? Genre { get; init; }
 
     public required string Reason { get; init; }
+
+    /// <summary>A TV show (only the Editor's Choice collection offers shows).</summary>
+    public bool IsShow => Item is Series;
 }
 
 /// <summary>What the user's history says about one film (merged across its copies).</summary>
@@ -122,6 +129,9 @@ public class PickEngine
     public const double StrongMatch = 1.0;
     public const double GenreMatch = 0.6;
 
+    /// <summary>Marks the Editor's Choice collection: finds it again, hides it (blocked tag) and keeps it out of "Next in ...".</summary>
+    public const string EditorsChoiceTag = "seasonal-picks-editors-choice";
+
     private readonly ILibraryManager _library;
     private readonly IUserDataManager _userData;
 
@@ -134,8 +144,14 @@ public class PickEngine
     public static IReadOnlyList<SeasonRule> ActiveSeasons(PluginConfiguration cfg, DateTime now)
         => cfg.Seasons.Where(s => s.Enabled && s.IsActive(now)).ToList();
 
-    /// <summary>Identifies a film across copies/libraries: TMDb id, then IMDb id, then the item id.</summary>
+    /// <summary>
+    /// Identifies a film across copies/libraries: TMDb id, then IMDb id, then the item id.
+    /// Shows get their own prefix, because TMDb numbers films and shows separately.
+    /// </summary>
     public static string MovieKey(BaseItem item)
+        => item is Series ? "series:" + ProviderKey(item) : ProviderKey(item);
+
+    private static string ProviderKey(BaseItem item)
     {
         var tmdb = item.GetProviderId(MetadataProvider.Tmdb);
         if (!string.IsNullOrWhiteSpace(tmdb))
@@ -160,7 +176,7 @@ public class PickEngine
             now.ToLocalTime(), // watch dates are UTC; season windows follow the server's local calendar (set TZ on the container)
             KeysFor(excluded),
             KeysFor(state.PreviousPickIds),
-            cfg.CollectionAware ? BuildSeries(user, cfg) : null);
+            cfg.CollectionAware ? BuildSeries(new[] { user }) : null);
     }
 
     public List<Candidate> BuildCandidates(User user, PluginConfiguration cfg, UserPickState state, DateTime now)
@@ -168,7 +184,7 @@ public class PickEngine
 
     public List<Candidate> BuildCandidates(User user, PluginConfiguration cfg, PickContext ctx)
     {
-        var list = GetMovies(user, cfg);
+        var list = GetItems(user, cfg, BaseItemKind.Movie, cfg.LibraryIds);
         var userData = _userData.UserDataFor(list, user);
         var entries = list.Select(i => (i, userData.TryGetValue(i.Id, out var ud) ? WatchInfo.From(ud) : default));
 
@@ -184,12 +200,177 @@ public class PickEngine
         return result;
     }
 
-    /// <summary>The user's movies in the chosen libraries, minus the mirror folder's own copies.</summary>
-    private List<BaseItem> GetMovies(User user, PluginConfiguration cfg)
+    /// <summary>
+    /// Candidates for a whole household (the Editor's Choice collection): films, and shows when asked for, that any of the
+    /// users can see, with their histories merged. A title one of them watched counts as watched; a show counts as watched
+    /// once any of its episodes has been played.
+    /// </summary>
+    public List<Candidate> BuildHouseholdCandidates(IReadOnlyList<User> users, PluginConfiguration cfg, PickContext ctx, bool includeShows)
+    {
+        var items = new Dictionary<Guid, BaseItem>();
+        foreach (var user in users)
+        {
+            foreach (var item in GetItems(user, cfg, BaseItemKind.Movie, cfg.LibraryIds))
+            {
+                items.TryAdd(item.Id, item);
+            }
+
+            if (includeShows)
+            {
+                foreach (var item in GetItems(user, cfg, BaseItemKind.Series, cfg.EditorsChoiceShowLibraryIds))
+                {
+                    items.TryAdd(item.Id, item);
+                }
+            }
+        }
+
+        var movies = items.Values.Where(i => i is not Series).ToList();
+        var watch = new Dictionary<Guid, WatchInfo>();
+        var startedSeasons = new HashSet<Guid>();
+        void Add(Guid id, WatchInfo w) => watch[id] = watch.TryGetValue(id, out var old) ? WatchInfo.Merge(old, w) : w;
+        foreach (var user in users)
+        {
+            foreach (var (id, ud) in _userData.UserDataFor(movies, user))
+            {
+                Add(id, WatchInfo.From(ud));
+            }
+
+            if (includeShows)
+            {
+                var (shows, seasons) = ShowHistory(user);
+                foreach (var (id, w) in shows)
+                {
+                    Add(id, w);
+                }
+
+                startedSeasons.UnionWith(seasons);
+            }
+        }
+
+        var newSeasons = includeShows && cfg.EditorsChoiceNewSeasons
+            ? NewSeasons(users, cfg, ctx.Now, startedSeasons)
+            : new Dictionary<string, string>();
+
+        var result = new List<Candidate>();
+        foreach (var (item, w) in MergeCopies(items.Values.Select(i => (i, watch.TryGetValue(i.Id, out var x) ? x : default))))
+        {
+            if (Evaluate(item, w, ctx, newSeasons.GetValueOrDefault(MovieKey(item))) is { } c)
+            {
+                result.Add(c);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Shows (by <see cref="MovieKey"/>) with a season that started airing within NewReleaseDays and that none of the users
+    /// has started, with that season's label, e.g. "Season 3 (2026)". The newest such season wins. Specials don't count.
+    /// </summary>
+    private Dictionary<string, string> NewSeasons(IReadOnlyList<User> users, PluginConfiguration cfg, DateTime now, HashSet<Guid> startedSeasons)
+    {
+        var result = new Dictionary<string, (string Label, DateTime Start)>();
+        if (cfg.NewReleaseDays <= 0)
+        {
+            return new Dictionary<string, string>();
+        }
+
+        var cutoff = now.AddDays(-cfg.NewReleaseDays);
+        var recentSeasonIds = users
+            .SelectMany(u => _library.GetItemList(new InternalItemsQuery(u)
+            {
+                IncludeItemTypes = new[] { BaseItemKind.Episode },
+                Recursive = true,
+                IsVirtualItem = false,
+                MinPremiereDate = cutoff
+            }))
+            .OfType<Episode>()
+            .Select(e => e.SeasonId)
+            .Where(id => id != Guid.Empty && !startedSeasons.Contains(id))
+            .ToHashSet();
+
+        foreach (var seasonId in recentSeasonIds)
+        {
+            if (_library.GetItemById(seasonId) is not Season season || season.IndexNumber is null or 0
+                || _library.GetItemById(season.SeriesId) is not Series series)
+            {
+                continue;
+            }
+
+            // The season itself must be new, not a long-running one that had a recent episode.
+            var start = season.PremiereDate ?? _library.GetItemList(new InternalItemsQuery
+            {
+                ParentId = season.Id,
+                IncludeItemTypes = new[] { BaseItemKind.Episode },
+                IsVirtualItem = false
+            }).Select(e => e.PremiereDate).Where(d => d is not null).Min();
+            if (start is not DateTime s || s < cutoff)
+            {
+                continue;
+            }
+
+            var label = (string.IsNullOrWhiteSpace(season.Name) ? "Season " + season.IndexNumber : season.Name) + $" ({s.Year})";
+            var key = MovieKey(series);
+            if (!result.TryGetValue(key, out var existing) || s > existing.Start)
+            {
+                result[key] = (label, s);
+            }
+        }
+
+        return result.ToDictionary(kv => kv.Key, kv => kv.Value.Label);
+    }
+
+    /// <summary>
+    /// Per show (by series id): the user's history across its episodes, and the seasons they've started.
+    /// Only shows with a played or started episode.
+    /// </summary>
+    private (Dictionary<Guid, WatchInfo> Shows, HashSet<Guid> Seasons) ShowHistory(User user)
+    {
+        var played = _library.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = new[] { BaseItemKind.Episode },
+            Recursive = true,
+            IsVirtualItem = false,
+            IsPlayed = true
+        });
+        var started = _library.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = new[] { BaseItemKind.Episode },
+            Recursive = true,
+            IsVirtualItem = false,
+            IsResumable = true
+        });
+        var episodes = played.Concat(started).OfType<Episode>().GroupBy(e => e.Id).Select(g => g.First()).ToList();
+
+        var userData = _userData.UserDataFor(episodes.Cast<BaseItem>().ToList(), user);
+        var result = new Dictionary<Guid, WatchInfo>();
+        var seasons = new HashSet<Guid>();
+        foreach (var ep in episodes)
+        {
+            if (ep.SeriesId == Guid.Empty || !userData.TryGetValue(ep.Id, out var ud))
+            {
+                continue;
+            }
+
+            if (ep.SeasonId != Guid.Empty)
+            {
+                seasons.Add(ep.SeasonId);
+            }
+
+            // Favourites and likes belong to the show, not its episodes, so they're left out here.
+            var w = WatchInfo.From(ud) with { IsFavorite = false, Liked = false };
+            result[ep.SeriesId] = result.TryGetValue(ep.SeriesId, out var old) ? WatchInfo.Merge(old, w) : w;
+        }
+
+        return (result, seasons);
+    }
+
+    /// <summary>The user's items of one kind in the chosen libraries, minus the mirror folder's own copies.</summary>
+    private List<BaseItem> GetItems(User user, PluginConfiguration cfg, BaseItemKind kind, string[] chosenLibraryIds)
     {
         var query = new InternalItemsQuery(user)
         {
-            IncludeItemTypes = new[] { BaseItemKind.Movie },
+            IncludeItemTypes = new[] { kind },
             Recursive = true,
             IsVirtualItem = false,
         };
@@ -209,7 +390,7 @@ public class PickEngine
 
         // Filter by library after the user-scoped query so user access rules still apply.
         // Matched on the libraries' folder paths, looked up once (not a collection-folder lookup per movie).
-        var libraryIds = cfg.LibraryIds.Select(id => Guid.TryParse(id, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
+        var libraryIds = chosenLibraryIds.Select(id => Guid.TryParse(id, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
         if (libraryIds.Count > 0)
         {
             var roots = _library.GetVirtualFolders()
@@ -228,11 +409,18 @@ public class PickEngine
     /// For each collection (box set) the user can see: which films are "next" and which come after an unwatched one.
     /// Films are ordered by release date.
     /// </summary>
-    private Dictionary<string, SeriesPosition> BuildSeries(User user, PluginConfiguration cfg)
+    /// <remarks>With several users (a household), a film counts as watched when any of them has watched it.</remarks>
+    public Dictionary<string, SeriesPosition> BuildSeries(IReadOnlyList<User> users)
     {
         var result = new Dictionary<string, SeriesPosition>();
-        var sets = _library.GetItemList(new InternalItemsQuery(user) { IncludeItemTypes = new[] { BaseItemKind.BoxSet }, Recursive = true });
-        foreach (var set in sets.OfType<BoxSet>())
+        var sets = users
+            .SelectMany(u => _library.GetItemList(new InternalItemsQuery(u) { IncludeItemTypes = new[] { BaseItemKind.BoxSet }, Recursive = true }))
+            .OfType<BoxSet>()
+            .GroupBy(s => s.Id)
+            .Select(g => g.First())
+            // The Editor's Choice collection isn't a series: "next" in it would mean nothing.
+            .Where(s => !s.Tags.Contains(EditorsChoiceTag, StringComparer.OrdinalIgnoreCase));
+        foreach (var set in sets)
         {
             var movies = set.GetLinkedChildren().OfType<Movie>().ToList();
             if (movies.Count < 2)
@@ -240,8 +428,17 @@ public class PickEngine
                 continue;
             }
 
-            var userData = _userData.UserDataFor(movies.Cast<BaseItem>().ToList(), user);
-            var films = MergeCopies(movies.Select(m => ((BaseItem)m, userData.TryGetValue(m.Id, out var ud) ? WatchInfo.From(ud) : default)));
+            var watch = new Dictionary<Guid, WatchInfo>();
+            foreach (var user in users)
+            {
+                foreach (var (id, ud) in _userData.UserDataFor(movies.Cast<BaseItem>().ToList(), user))
+                {
+                    var w = WatchInfo.From(ud);
+                    watch[id] = watch.TryGetValue(id, out var old) ? WatchInfo.Merge(old, w) : w;
+                }
+            }
+
+            var films = MergeCopies(movies.Select(m => ((BaseItem)m, watch.TryGetValue(m.Id, out var w) ? w : default)));
             foreach (var (key, pos) in SeriesPositions(set.Name, films))
             {
                 // A film in several collections: "next" in any wins; "wait" only when no collection says next.
@@ -298,8 +495,13 @@ public class PickEngine
     }
 
     /// <summary>Pure: whether a film can be offered, from which pool, how strongly, and why. Null = not offered.</summary>
-    public static Candidate? Evaluate(BaseItem item, WatchInfo watch, PickContext ctx)
+    /// <param name="newSeason">
+    /// A show only: the label of a new season nobody has started (see <see cref="NewSeasons"/>). A show that's been watched
+    /// before is then offered as "New season", however recently its earlier seasons were watched.
+    /// </param>
+    public static Candidate? Evaluate(BaseItem item, WatchInfo watch, PickContext ctx, string? newSeason = null)
     {
+        var isNewSeason = newSeason is not null && watch.Played;
         var cfg = ctx.Config;
         var key = MovieKey(item);
         if (ctx.ExcludedKeys.Contains(key))
@@ -318,7 +520,7 @@ public class PickEngine
             return null;
         }
 
-        if (watch.LastPlayed is DateTime lp && lp > ctx.RecentCutoff)
+        if (!isNewSeason && watch.LastPlayed is DateTime lp && lp > ctx.RecentCutoff)
         {
             return null;
         }
@@ -358,7 +560,15 @@ public class PickEngine
         string reason;
         var isNewRelease = false;
 
-        if (!watch.Played)
+        if (isNewSeason)
+        {
+            // Counts as new (it shares the new releases' part of the list), with its own label.
+            pool = PickKind.Unwatched;
+            isNewRelease = true;
+            weight *= 1.5;
+            reason = "New season: " + newSeason;
+        }
+        else if (!watch.Played)
         {
             pool = PickKind.Unwatched;
             isNewRelease = IsNewRelease(item, cfg, ctx.Now);
@@ -423,6 +633,7 @@ public class PickEngine
             SeasonStrength = best?.Value ?? 0,
             SeasonMatches = matches,
             IsNewRelease = isNewRelease,
+            IsNewSeason = isNewSeason,
             Genre = item.Genres.FirstOrDefault(g => !string.IsNullOrWhiteSpace(g)),
             Reason = reason
         };
@@ -435,35 +646,10 @@ public class PickEngine
     public static List<PickEntry> Select(List<Candidate> candidates, PluginConfiguration cfg, bool anySeasonActive, Random rng)
     {
         var count = Math.Max(1, cfg.PickCount);
-        var cap = cfg.MaxPerGenrePercent is > 0 and < 100
-            ? Math.Max(1, (int)Math.Ceiling(count * cfg.MaxPerGenrePercent / 100.0))
-            : int.MaxValue;
-        var genreCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var taken = new HashSet<string>();
-        var picks = new List<PickEntry>();
-
+        var picker = new Picker(count, cfg.MaxPerGenrePercent, rng);
+        var picks = picker.Picks;
         void Take(IEnumerable<Candidate> pool, int n, Func<Candidate, double> weight, bool asSeasonal, bool capped)
-        {
-            var added = 0;
-            foreach (var c in Ordered(pool.Where(c => !taken.Contains(c.Key)), weight, rng))
-            {
-                if (added >= n)
-                {
-                    break;
-                }
-
-                var g = c.Genre ?? string.Empty;
-                if (capped && c.Genre is not null && genreCounts.GetValueOrDefault(g) >= cap)
-                {
-                    continue;
-                }
-
-                genreCounts[g] = genreCounts.GetValueOrDefault(g) + 1;
-                taken.Add(c.Key);
-                added++;
-                picks.Add(ToEntry(c, asSeasonal ? c.Season : null));
-            }
-        }
+            => picker.Take(pool, n, weight, asSeasonal, capped);
 
         // Mild in-season lift for the general picks too.
         double General(Candidate c) => c.Weight * (1 + (c.SeasonStrength * 0.5));
@@ -499,6 +685,159 @@ public class PickEngine
         return picks.OrderBy(_ => rng.Next()).ToList();
     }
 
+    /// <summary>
+    /// The Editor's Choice collection: while a season is on, its share goes to in-season titles (rewatches allowed); then
+    /// new releases; then older titles nobody has watched. Each part gives shows their share where there are enough.
+    /// Expects candidates from <see cref="EditorsChoiceCandidates"/>.
+    /// </summary>
+    public static List<PickEntry> SelectEditorsChoice(List<Candidate> candidates, PluginConfiguration cfg, bool anySeasonActive, Random rng)
+    {
+        var count = Math.Max(1, cfg.EditorsChoiceCount);
+        var showShare = cfg.EditorsChoiceIncludeShows ? Math.Clamp(cfg.EditorsChoiceShowPercent, 0, 100) / 100.0 : 0;
+        var picker = new Picker(count, cfg.MaxPerGenrePercent, rng);
+
+        double General(Candidate c) => c.Weight * (1 + (c.SeasonStrength * 0.5));
+        double Seasonal(Candidate c) => c.Weight * c.SeasonStrength * c.Season!.Boost;
+
+        // Shows first, up to their share of this part; then films; then either, to fill the part.
+        void TakeMixed(IEnumerable<Candidate> pool, int n, Func<Candidate, double> weight, bool asSeasonal, bool capped)
+        {
+            var list = pool.ToList();
+            var start = picker.Picks.Count;
+            picker.Take(list.Where(c => c.IsShow), (int)Math.Round(n * showShare, MidpointRounding.AwayFromZero), weight, asSeasonal, capped);
+            picker.Take(list.Where(c => !c.IsShow), n - (picker.Picks.Count - start), weight, asSeasonal, capped);
+            picker.Take(list, n - (picker.Picks.Count - start), weight, asSeasonal, capped);
+        }
+
+        if (anySeasonActive)
+        {
+            // Not genre-capped, like the picks' seasonal share: Halloween may be all horror.
+            var seasonalQuota = (int)Math.Round(count * Math.Clamp(cfg.EditorsChoiceSeasonalPercent, 0, 100) / 100.0, MidpointRounding.AwayFromZero);
+            TakeMixed(candidates.Where(c => c.Season is not null), seasonalQuota, Seasonal, true, false);
+        }
+
+        var newQuota = (int)Math.Round((count - picker.Picks.Count) * Math.Clamp(cfg.EditorsChoiceNewPercent, 0, 100) / 100.0, MidpointRounding.AwayFromZero);
+        TakeMixed(candidates.Where(c => c.IsNewRelease), newQuota, General, false, true);
+        TakeMixed(candidates.Where(c => c.Pool == PickKind.Unwatched && !c.IsNewRelease), count - picker.Picks.Count, General, false, true);
+
+        // Short on something (small library, most things watched): any unwatched title, then anything left, then past the genre cap.
+        TakeMixed(candidates.Where(c => c.Pool == PickKind.Unwatched), count - picker.Picks.Count, General, false, true);
+        TakeMixed(candidates, count - picker.Picks.Count, General, false, true);
+        TakeMixed(candidates, count - picker.Picks.Count, General, false, false);
+
+        return picker.Picks.OrderBy(_ => rng.Next()).ToList();
+    }
+
+    /// <summary>
+    /// Keeps the current Editor's Choice titles that are still candidates and fills the gaps: each dropped title with
+    /// one of the same kind and type (show or film) where possible, then any unwatched title, up to the count.
+    /// </summary>
+    /// <param name="current">The collection now, with each title's <see cref="MovieKey"/>.</param>
+    public static List<PickEntry> TopUpEditorsChoice(IReadOnlyList<(PickEntry Entry, string Key)> current, List<Candidate> candidates, PluginConfiguration cfg, Random rng)
+    {
+        var count = Math.Max(1, cfg.EditorsChoiceCount);
+        var valid = candidates.Select(c => c.Key).ToHashSet();
+        var byItem = candidates.ToDictionary(c => c.Item.Id);
+        var kept = current.Where(x => valid.Contains(x.Key)).Take(count).ToList();
+        var result = kept.Select(x => x.Entry).ToList();
+        var taken = kept.Select(x => x.Key).ToHashSet();
+
+        bool Add(PickEntry? entry)
+        {
+            if (entry is null || !byItem.TryGetValue(entry.ItemId, out var c))
+            {
+                return false;
+            }
+
+            result.Add(entry);
+            taken.Add(c.Key);
+            return true;
+        }
+
+        foreach (var (entry, key) in current.Where(x => !valid.Contains(x.Key)))
+        {
+            if (result.Count >= count)
+            {
+                break;
+            }
+
+            var isShow = key.StartsWith("series:", StringComparison.Ordinal);
+            var sameType = candidates.Where(c => c.IsShow == isShow && !taken.Contains(c.Key)).ToList();
+            Add(PickReplacement(sameType.Count > 0 ? sameType : candidates, entry.Kind, taken, rng));
+        }
+
+        while (result.Count < count && Add(PickReplacement(candidates, PickKind.Unwatched, taken, rng)))
+        {
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// What the Editor's Choice collection may hold: titles nobody has watched, and in-season titles (those may be
+    /// rewatches). Anything else someone has watched is left out.
+    /// </summary>
+    public static List<Candidate> EditorsChoiceCandidates(IEnumerable<Candidate> candidates)
+        => candidates.Where(c => c.Pool == PickKind.Unwatched || c.Season is not null).ToList();
+
+    /// <summary>
+    /// The settings the Editor's Choice collection is scored with: anything last watched before "Hide movies watched in the
+    /// last" can come back as a seasonal rewatch (Christmas films return every December, not only after a year).
+    /// </summary>
+    public static PluginConfiguration EditorsChoiceScoring(PluginConfiguration cfg)
+    {
+        var copy = cfg.ShallowCopy();
+        copy.RediscoverAfterDays = 0;
+        return copy;
+    }
+
+    /// <summary>Weighted draws into one list, with a per-genre cap. Shared by the picks and the Editor's Choice collection.</summary>
+    private sealed class Picker
+    {
+        private readonly int _cap;
+        private readonly Random _rng;
+        private readonly Dictionary<string, int> _genreCounts = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _taken = new();
+
+        public Picker(int count, int maxPerGenrePercent, Random rng)
+        {
+            _cap = maxPerGenrePercent is > 0 and < 100
+                ? Math.Max(1, (int)Math.Ceiling(count * maxPerGenrePercent / 100.0))
+                : int.MaxValue;
+            _rng = rng;
+        }
+
+        public List<PickEntry> Picks { get; } = new();
+
+        public void Take(IEnumerable<Candidate> pool, int n, Func<Candidate, double> weight, bool asSeasonal, bool capped)
+        {
+            if (n <= 0)
+            {
+                return;
+            }
+
+            var added = 0;
+            foreach (var c in Ordered(pool.Where(c => !_taken.Contains(c.Key)), weight, _rng))
+            {
+                if (added >= n)
+                {
+                    break;
+                }
+
+                var g = c.Genre ?? string.Empty;
+                if (capped && c.Genre is not null && _genreCounts.GetValueOrDefault(g) >= _cap)
+                {
+                    continue;
+                }
+
+                _genreCounts[g] = _genreCounts.GetValueOrDefault(g) + 1;
+                _taken.Add(c.Key);
+                added++;
+                Picks.Add(ToEntry(c, asSeasonal ? c.Season : null));
+            }
+        }
+    }
+
     /// <summary>Picks for one season's own playlist: every candidate that matches it, strongest first by weight.</summary>
     public static List<PickEntry> SelectForSeason(List<Candidate> candidates, SeasonRule season, int count, Random rng)
     {
@@ -526,6 +865,7 @@ public class PickEngine
         {
             PickKind.Seasonal => pool.Where(c => c.Season is not null).ToList(),
             PickKind.NewRelease => pool.Where(c => c.IsNewRelease).ToList(),
+            PickKind.NewSeason => pool.Where(c => c.IsNewSeason).ToList(),
             _ => pool.Where(c => c.Pool == kind).ToList()
         };
 
@@ -542,7 +882,7 @@ public class PickEngine
     private static PickEntry ToEntry(Candidate c, SeasonRule? asSeason) => new()
     {
         ItemId = c.Item.Id,
-        Kind = asSeason is not null ? PickKind.Seasonal : c.IsNewRelease ? PickKind.NewRelease : c.Pool,
+        Kind = asSeason is not null ? PickKind.Seasonal : c.IsNewSeason ? PickKind.NewSeason : c.IsNewRelease ? PickKind.NewRelease : c.Pool,
         Reason = asSeason is not null ? asSeason.Name + (c.Pool == PickKind.Rediscover ? " rewatch" : " pick") : c.Reason
     };
 

@@ -46,6 +46,7 @@ public class PicksService
     private readonly MirrorWriter _mirror;
     private readonly CoverService _covers;
     private readonly DiscordService _discord;
+    private readonly EditorsChoiceService _editorsChoice;
     private readonly ILibraryManager _library;
     private readonly IUserManager _users;
     private readonly IPlaylistManager _playlists;
@@ -55,13 +56,14 @@ public class PicksService
     /// <summary>One mirror sync at a time (the nightly run, a swap and a finished movie can overlap).</summary>
     private readonly SemaphoreSlim _mirrorGate = new(1, 1);
 
-    public PicksService(PickEngine engine, PickStore store, MirrorWriter mirror, CoverService covers, DiscordService discord, ILibraryManager library, IUserManager users, IPlaylistManager playlists, IFileSystem fileSystem, ILogger<PicksService> logger)
+    public PicksService(PickEngine engine, PickStore store, MirrorWriter mirror, CoverService covers, DiscordService discord, EditorsChoiceService editorsChoice, ILibraryManager library, IUserManager users, IPlaylistManager playlists, IFileSystem fileSystem, ILogger<PicksService> logger)
     {
         _engine = engine;
         _store = store;
         _mirror = mirror;
         _covers = covers;
         _discord = discord;
+        _editorsChoice = editorsChoice;
         _library = library;
         _users = users;
         _playlists = playlists;
@@ -118,6 +120,16 @@ public class PicksService
             mirrorState = state;
             await SyncMirrorAsync(cfg, state, ct).ConfigureAwait(false);
             progress.Report(100);
+        }
+
+        // Also runs when it's switched off, to remove the collection and unhide it.
+        try
+        {
+            await _editorsChoice.RefreshAsync(cfg, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "SeasonalPicks: Editor's Choice refresh failed");
         }
 
         if (!string.IsNullOrWhiteSpace(cfg.DiscordWebhookUrl))
@@ -475,19 +487,19 @@ public class PicksService
 
         if (id is Guid playlistId)
         {
-            await WriteReasonsAsync(playlistId, cfg.PlaylistShowsReasons ? Describe(picks) : null, ct).ConfigureAwait(false);
+            await WriteReasonsAsync(playlistId, cfg.PlaylistShowsReasons ? Describe(_library, picks) : null, ct).ConfigureAwait(false);
         }
 
         return id;
     }
 
     /// <summary>"Title (Year): reason" per line. Playlist entries can't carry text, so the playlist's description does.</summary>
-    private string Describe(IReadOnlyList<PickEntry> picks)
+    public static string Describe(ILibraryManager library, IReadOnlyList<PickEntry> picks)
     {
         var sb = new StringBuilder();
         foreach (var p in picks)
         {
-            if (_library.GetItemById(p.ItemId) is not { } item)
+            if (library.GetItemById(p.ItemId) is not { } item)
             {
                 continue;
             }

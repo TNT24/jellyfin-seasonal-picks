@@ -17,6 +17,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<CoverService>();
         serviceCollection.AddSingleton<DiscordNotifier>();
         serviceCollection.AddSingleton<DiscordService>();
+        serviceCollection.AddSingleton<EditorsChoiceService>();
         serviceCollection.AddSingleton<PicksService>();
         serviceCollection.AddHostedService<WebInjectionService>();
         serviceCollection.AddHostedService<WatchedListener>();

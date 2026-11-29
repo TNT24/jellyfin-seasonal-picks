@@ -2,6 +2,17 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.10.0 - 2026-11-29
+- New: an Editor's Choice collection for the whole server, for the Editor's Choice plugin's Collections mode. It holds new films and shows, older ones nobody has watched, and titles for the season that's on. Turn it on under Where picks show.
+- You choose whose watching counts. A title counts as watched once any of those users has watched it, and a show once any of its episodes has been played. A title is swapped out as soon as someone finishes it.
+- The collection can be hidden from everyone except administrators, using a blocked tag. Editor's Choice still shows its films and shows to everyone, and administrators can still tick it there.
+- New season: a show you've watched before counts as new when a new season hasn't been started yet, labelled "New season".
+- The collection keeps the same titles for a week by default, swapping only ones that are watched or no longer fit. A season starting or ending draws a new list.
+- Only titles with a backdrop picture are picked, so every title can show in the banner.
+- Preview shows what the collection would hold.
+- Made for Seasonal Picks Banner, which finds the collection by itself (even hidden) and labels each title with why it was picked, such as "New Season Added" or "Christmas pick". It also works with the Editor's Choice plugin's Collections mode.
+- New for banner plugins: GET /SeasonalPicks/EditorsChoice lists the collection's titles that the signed-in user may see, each with its kind and reason.
+
 ## 1.9.0 - 2026-11-21
 - Every cover has been redrawn with more detailed scenes: snowy cottages, a fireplace, Santa's sleigh and baubles for Christmas; a pumpkin patch, graveyard, haunted house and witch's cauldron for Halloween; and new pictures for every other season and special day.
 - Your picks' posters are softened behind the scenes, so the artwork and title stand out.

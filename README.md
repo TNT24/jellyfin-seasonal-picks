@@ -30,6 +30,7 @@ Seasonal Picks works out a fresh list for each user every day and publishes it i
 | **Suggested playlist** per user (private, refreshed daily; a pick is swapped out as soon as it's watched; the description lists why each film was picked) | Every app: TV, mobile, web (Playlists) | Nothing |
 | **Season playlists**, e.g. "Halloween Picks", while a season is on (removed when it ends) | Every app | Nothing |
 | **Mirror library folder**: symlinks to one user's picks | Every app, as its own library tile and home row | A library pointed at the folder |
+| **Editor's Choice collection** (optional): one server-wide collection of new, unwatched and in-season films and shows, hidden from non-admins | A home-screen banner: [Seasonal Picks Banner](https://github.com/TNT24/jellyfin-seasonal-picks-banner), or [Editor's Choice](https://github.com/lachlandcp/jellyfin-editors-choice-plugin) in its Collections mode | Nothing (a banner plugin to show it) |
 | **Seasonal covers** on the playlist and mirror library | Every app | Nothing (SkiaSharp ships with Jellyfin) |
 | **Home row** and **Suggested screen** (its See all button) with reroll / "not now" / "never" | Web client only | [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) |
 
@@ -112,6 +113,28 @@ Then:
 With **During a season, pick only films that fit it** turned on, the list is only in-season films while a season is on, even if that leaves it shorter than *Movies per user*. If nothing fits, the usual mix is used. A finished in-season pick is only replaced by another in-season film.
 
 When a user finishes a pick or marks it played, it's replaced straight away (playlist, season playlist and, for the mirror user, the mirror folder). "Not now" / "Never" on the web screen do the same.
+
+## Editor's Choice collection
+
+Turned on under *Where picks show → Editor's Choice collection*. One collection for the whole server (default name "Editor's Choice", 20 titles), for a home-screen banner:
+
+- **[Seasonal Picks Banner](https://github.com/TNT24/jellyfin-seasonal-picks-banner)** (recommended): set its mode to **Seasonal Picks: Editor's Choice**. It finds the collection by its tag, even when it's hidden from everyone, and labels each title with why it's there ("New Season Added", "New release", "Christmas pick", "Not watched yet").
+- **[Editor's Choice](https://github.com/lachlandcp/jellyfin-editors-choice-plugin)**: set its mode to **Collections** and tick this collection.
+
+- **Whose watching counts:** the users ticked there (none = the users on the Picks tab). A title counts as watched when any of them has watched it; a show counts as watched once any of its episodes has been played or started.
+- **What goes in:** while a season is on, the *In-season share* (35%) is in-season films and shows, which may be rewatches if nobody watched them within *Hide recently watched*. Out of season, holiday titles stay hidden as usual. Of the rest, the *New releases share* (50%) is unwatched new releases (*Counts as new for*, on the Picks tab, for films and for shows by first air date). The remainder is older titles nobody has watched.
+- **Shows:** each of those parts gives shows the *Shows share* (30%) when there are enough. Shows come from every TV library unless some are ticked, and films from the Picks tab's libraries. Rating, excluded tags, the genre cap, collections ("part 1 before part 3") and copies work as they do for picks.
+- **New season:** a show someone has watched before counts as new when a season that started within *Counts as new for* hasn't been started by anyone. It's labelled "New season: Season 3 (2026)" and shares the new releases' part. It's offered however recently the earlier seasons were watched. Specials don't count. Turn it off with the *New season* tick box.
+- **Backdrops:** only titles with a backdrop picture are picked, because a banner shows each one over its backdrop (Editor's Choice skips any title without one).
+- **Steady list:** the same titles are kept for *Keep the same titles for* (7 days). In between, only titles that are watched, deleted or no longer fit are swapped, like for like (a show for a show). A season starting or ending draws a new list. 0 = a new list every refresh.
+- **Updates:** refreshed with everything else (nightly, or *Save and refresh everyone now*). On a redraw, last time's titles are down-weighted so it rotates. When someone in the list finishes a film, or an episode of a show in it, that title is swapped out straight away. Each title's reason is written into the collection's overview, and the collection gets the seasonal cover.
+- **Hidden but selectable:** with *Hide the collection from everyone except administrators* on, each non-admin user gets the tag `seasonal-picks-editors-choice` in their blocked tags (Users → Parental control), so the collection isn't listed for them. Its films and shows aren't tagged, so they still show everywhere. Editor's Choice reads the collection by its id, so its banner still works for those users. Administrators keep seeing the collection, which is what lets them tick it in Editor's Choice.
+- **Locked:** the collection is created locked, so metadata refreshes don't replace its name or artwork, and Franchise Collections' "Sync and override" leaves it alone.
+- **Turning it off** deletes the collection and removes the blocked tag again. Untick it in Editor's Choice first.
+
+**For banner plugins:** `GET /SeasonalPicks/EditorsChoice` (any signed-in user; 404 while the collection is off) returns `{ collectionId, name, generatedAt, activeSeasons, items: [{ id, name, year, isShow, kind, reason }] }`. It lists only the titles the caller may see, in the collection's order. `kind` is `Seasonal`, `Unwatched`, `NewRelease` or `NewSeason`.
+
+An administrator who has *Group movies into collections* turned on sees the collection's films grouped into it in Movies, as with any collection. Users it's hidden from aren't affected. If Editor's Choice is set to hide played items, an in-season rewatch is skipped for viewers who've seen it.
 
 ## Seasons
 

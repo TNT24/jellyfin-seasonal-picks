@@ -101,6 +101,39 @@ public class SeasonalPicksController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// The Editor's Choice list and why each title is in it, for banner plugins (e.g. Seasonal Picks Banner) to label
+    /// their slides. Any signed-in user; only titles the caller may see, in the collection's order. 404 when it's off.
+    /// Reads the saved list, so it's quick and never triggers a refresh.
+    /// </summary>
+    [HttpGet("EditorsChoice")]
+    [Authorize]
+    public ActionResult<EditorsChoiceResponse> GetEditorsChoice([FromServices] EditorsChoiceService editorsChoice)
+    {
+        var user = CurrentUser();
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg is null || !cfg.EnableEditorsChoice)
+        {
+            return NotFound();
+        }
+
+        var state = editorsChoice.Current();
+        var visible = EditorsChoiceService.VisibleTo(state.Picks, _library.GetItemById, item => item.IsVisible(user));
+        return new EditorsChoiceResponse
+        {
+            CollectionId = state.CollectionId?.ToString("N"),
+            Name = EditorsChoiceService.CollectionName(cfg),
+            GeneratedAt = state.GeneratedAt,
+            ActiveSeasons = state.ActiveSeasons.ToArray(),
+            Items = visible.Select(x => EditorsChoiceItemDto.From(x.Item, x.Pick)).ToArray()
+        };
+    }
+
     /// <summary>Admin: refresh every enabled user and the mirror folder now.</summary>
     [HttpPost("RefreshAll")]
     [Authorize(Policy = Policies.RequiresElevation)]
@@ -138,7 +171,7 @@ public class SeasonalPicksController : ControllerBase
     /// </summary>
     [HttpPost("Preview")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<ActionResult<PreviewResponse>> Preview([FromQuery] Guid userId)
+    public async Task<ActionResult<PreviewResponse>> Preview([FromQuery] Guid userId, [FromServices] EditorsChoiceService editorsChoice)
     {
         var user = _users.GetUserById(userId);
         if (user is null)
@@ -175,7 +208,10 @@ public class SeasonalPicksController : ControllerBase
             Picks = ToDtos(result.Picks),
             SeasonPlaylists = result.SeasonPicks
                 .Select(kv => new SeasonPreviewDto { Name = PicksService.SeasonPlaylistName(cfg, kv.Key), Picks = ToDtos(kv.Value) })
-                .ToArray()
+                .ToArray(),
+            EditorsChoice = cfg.EnableEditorsChoice
+                ? new SeasonPreviewDto { Name = EditorsChoiceService.CollectionName(cfg), Picks = ToDtos(editorsChoice.Preview(cfg)) }
+                : null
         };
     }
 
@@ -449,6 +485,7 @@ public class SeasonalPicksController : ControllerBase
                 Overview = x.item.Overview,
                 Genres = x.item.Genres,
                 Kind = x.p.Kind.ToString(),
+                IsShow = x.item is MediaBrowser.Controller.Entities.TV.Series,
                 Reason = x.p.Reason
             })
             .ToArray();
@@ -477,6 +514,10 @@ public class PreviewResponse
 
     [JsonPropertyName("seasonPlaylists")]
     public SeasonPreviewDto[] SeasonPlaylists { get; set; } = Array.Empty<SeasonPreviewDto>();
+
+    /// <summary>The Editor's Choice collection (the same for every user). Null when it's off.</summary>
+    [JsonPropertyName("editorsChoice")]
+    public SeasonPreviewDto? EditorsChoice { get; set; }
 }
 
 public class SeasonPreviewDto
@@ -538,8 +579,66 @@ public class PickDto
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = string.Empty;
 
+    [JsonPropertyName("isShow")]
+    public bool IsShow { get; set; }
+
     [JsonPropertyName("reason")]
     public string Reason { get; set; } = string.Empty;
+}
+
+/// <summary>GET /SeasonalPicks/EditorsChoice: the list a banner plugin reads.</summary>
+public class EditorsChoiceResponse
+{
+    /// <summary>The collection's id (N format). Null before the first refresh.</summary>
+    [JsonPropertyName("collectionId")]
+    public string? CollectionId { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("generatedAt")]
+    public DateTime? GeneratedAt { get; set; }
+
+    /// <summary>The seasons on when the list was drawn, e.g. "Christmas".</summary>
+    [JsonPropertyName("activeSeasons")]
+    public string[] ActiveSeasons { get; set; } = Array.Empty<string>();
+
+    [JsonPropertyName("items")]
+    public EditorsChoiceItemDto[] Items { get; set; } = Array.Empty<EditorsChoiceItemDto>();
+}
+
+public class EditorsChoiceItemDto
+{
+    /// <summary>Item id, N format.</summary>
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("year")]
+    public int? Year { get; set; }
+
+    [JsonPropertyName("isShow")]
+    public bool IsShow { get; set; }
+
+    /// <summary>The kind's name, not its number: Seasonal, Unwatched, NewRelease or NewSeason.</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>e.g. "New season: Season 3 (2026)".</summary>
+    [JsonPropertyName("reason")]
+    public string Reason { get; set; } = string.Empty;
+
+    public static EditorsChoiceItemDto From(MediaBrowser.Controller.Entities.BaseItem item, PickEntry pick) => new()
+    {
+        Id = item.Id.ToString("N"),
+        Name = item.Name,
+        Year = item.ProductionYear,
+        IsShow = item is MediaBrowser.Controller.Entities.TV.Series,
+        Kind = pick.Kind.ToString(),
+        Reason = pick.Reason
+    };
 }
 
 /// <summary>A cover design from the settings page. Name empty = the out-of-season cover.</summary>

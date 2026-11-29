@@ -90,6 +90,48 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Also delete real files/folders in the mirror folder (anything that isn't one of the plugin's links). Refused if the folder overlaps another library.</summary>
     public bool MirrorRemoveOtherFiles { get; set; }
 
+    // ---- Output: Editor's Choice collection (one server-wide collection, e.g. for the Editor's Choice plugin) ----
+    public bool EnableEditorsChoice { get; set; }
+
+    public const string DefaultEditorsChoiceName = "Editor's Choice";
+
+    public string EditorsChoiceName { get; set; } = DefaultEditorsChoiceName;
+
+    /// <summary>Films and shows in the collection.</summary>
+    public int EditorsChoiceCount { get; set; } = 20;
+
+    /// <summary>Whose history counts ("we haven't watched it" = none of them has). Empty = every user who gets picks.</summary>
+    public string[] EditorsChoiceUserIds { get; set; } = Array.Empty<string>();
+
+    public bool EditorsChoiceIncludeShows { get; set; } = true;
+
+    /// <summary>TV library ids to take shows from. Empty = every TV library.</summary>
+    public string[] EditorsChoiceShowLibraryIds { get; set; } = Array.Empty<string>();
+
+    /// <summary>Share of each part of the list given to shows (the rest are films), when there are enough of both.</summary>
+    public int EditorsChoiceShowPercent { get; set; } = 30;
+
+    /// <summary>Share of the list for in-season films and shows while a season is on (these may be rewatches).</summary>
+    public int EditorsChoiceSeasonalPercent { get; set; } = 35;
+
+    /// <summary>Share of the rest for new releases; what's left is older titles nobody has watched.</summary>
+    public int EditorsChoiceNewPercent { get; set; } = 50;
+
+    /// <summary>Count a show watched before as new when it has a new season nobody has started ("New season").</summary>
+    public bool EditorsChoiceNewSeasons { get; set; } = true;
+
+    /// <summary>
+    /// Keep the same titles for this many days, only swapping out ones that are watched or no longer fit
+    /// (a season starting or ending redraws it). 0 = a new list every refresh.
+    /// </summary>
+    public int EditorsChoiceKeepDays { get; set; } = 7;
+
+    /// <summary>Hide the collection from every user who isn't an administrator (they still see its films and shows elsewhere).</summary>
+    public bool EditorsChoiceHidden { get; set; } = true;
+
+    /// <summary>A copy of these settings whose changes don't touch the saved ones.</summary>
+    public PluginConfiguration ShallowCopy() => (PluginConfiguration)MemberwiseClone();
+
     // ---- Output: Discord ----
     /// <summary>Discord webhook URL. Empty = no Discord messages.</summary>
     public string DiscordWebhookUrl { get; set; } = string.Empty;

@@ -280,6 +280,60 @@
                     </div>
 
                     <div class="sp-section">
+                        <h2>Editor's Choice collection</h2>
+                        <p class="sp-hint">One collection for the whole server: new films and shows, older ones nobody below has watched, and titles for the season that's on (those can be rewatches). It's refreshed with everything else, and a title is swapped out as soon as someone finishes it (for a show, any episode). Made for the Editor's Choice plugin: choose its "Collections" mode and tick this collection.</p>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EnableEditorsChoice">
+                            <span>Keep an Editor's Choice collection</span>
+                        </label>
+                        <div class="fieldDescription">Turning it off deletes the collection. Untick it in Editor's Choice first.</div>
+                        <div class="sp-grid2">
+                            <div class="inputContainer">
+                                <input is="emby-input" type="text" id="EditorsChoiceName" label="Collection name">
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceCount" min="1" max="200" label="Films and shows in it">
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceSeasonalPercent" min="0" max="100" label="In-season share (%)">
+                                <div class="fieldDescription">Used only while a season is on.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceNewPercent" min="0" max="100" label="New releases share of the rest (%)">
+                                <div class="fieldDescription">The rest are older titles nobody has watched. "Counts as new for" on the Picks tab decides what's new.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceShowPercent" min="0" max="100" label="Shows share (%)">
+                                <div class="fieldDescription">Of each part of the list, when there are enough shows. The rest are films.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceKeepDays" min="0" max="90" label="Keep the same titles for (days, 0 = new every day)">
+                                <div class="fieldDescription">In between, only titles that are watched or no longer fit are swapped. A season starting or ending draws a new list.</div>
+                            </div>
+                        </div>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceIncludeShows">
+                            <span>Include TV shows</span>
+                        </label>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceNewSeasons">
+                            <span>New season: count a show you've watched before as new when a new season hasn't been started</span>
+                        </label>
+                        <p class="sp-hint">Only titles with a backdrop picture are picked, since a banner shows each one over its backdrop.</p>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceHidden">
+                            <span>Hide the collection from everyone except administrators</span>
+                        </label>
+                        <div class="fieldDescription">Adds the tag "seasonal-picks-editors-choice" to each other user's blocked tags (Users → Parental control), so the collection isn't listed for them. Its films and shows aren't affected, and Editor's Choice still shows them. Administrators keep seeing it, so they can tick it in Editor's Choice.</div>
+                        <h3>Whose watching counts</h3>
+                        <p class="sp-hint">A title counts as watched when any of these users has watched it. None ticked = the users on the Picks tab.</p>
+                        <div class="sp-checks" id="spEcUsers"></div>
+                        <h3>TV libraries</h3>
+                        <p class="sp-hint">None ticked = every TV library. Films come from the libraries on the Picks tab.</p>
+                        <div class="sp-checks" id="spEcShowLibraries"></div>
+                    </div>
+
+                    <div class="sp-section">
                         <h2>Web client</h2>
                         <label class="checkboxContainer">
                             <input is="emby-checkbox" type="checkbox" id="EnableWebScreen">
@@ -496,7 +550,7 @@
             var THEMES = [['auto', 'Automatic (from the name)'], ['Christmas', 'Christmas tree, presents and snow'], ['Snow', 'Snow and snowflakes'], ['Halloween', 'Pumpkins, bats and moon'], ['Easter', 'Easter bunny, eggs and blossom'], ['Hearts', 'Hearts'], ['Summer', 'Sun and waves'], ['Fireworks', 'Fireworks over a skyline'], ['Shamrock', 'Shamrocks'], ['Space', 'Stars and a planet'], ['Lightsabers', 'Lightsabers in space'], ['Ghosts', 'Ghosts and slime'], ['Castle', 'Castle on a moonlit lake'], ['Bonfire', 'Bonfire and fireworks'], ['Pancakes', 'Stack of pancakes'], ['LunarNewYear', 'Red lanterns and blossom'], ['Sparkle', 'A night at the pictures'], ['None', 'None (just the background)']];
             var POSITIONS = [['Top', 'Top'], ['Middle', 'Middle'], ['Bottom', 'Bottom']];
             var BACKGROUNDS = [['Posters', 'Posters of the picks'], ['Picture', 'My picture'], ['Plain', 'Plain season colour']];
-            var CHECKS = ['EnablePlaylists', 'PlaylistNameShowsSeason', 'PlaylistShowsReasons', 'ReplaceWatchedPicks', 'SeasonalOnly', 'EnableSeasonPlaylists', 'CollectionAware', 'EnableMirror', 'MirrorTriggerLibraryScan', 'MirrorRemoveOtherFiles', 'EnableSeasonalCovers', 'AutoGenerateCovers', 'EnableWebScreen', 'EnableHomeRow', 'DiscordAnnounceSeasons', 'DiscordImages'];
+            var CHECKS = ['EnablePlaylists', 'PlaylistNameShowsSeason', 'PlaylistShowsReasons', 'ReplaceWatchedPicks', 'SeasonalOnly', 'EnableSeasonPlaylists', 'CollectionAware', 'EnableMirror', 'MirrorTriggerLibraryScan', 'MirrorRemoveOtherFiles', 'EnableSeasonalCovers', 'AutoGenerateCovers', 'EnableWebScreen', 'EnableHomeRow', 'DiscordAnnounceSeasons', 'DiscordImages', 'EnableEditorsChoice', 'EditorsChoiceIncludeShows', 'EditorsChoiceNewSeasons', 'EditorsChoiceHidden'];
             var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
             // Ready-made days and seasons for "Add a day or season". Day = pushes its films forward on the day, never hides them.
@@ -941,7 +995,7 @@
                     config = r[0];
                     var users = r[1], folders = r[2];
 
-                    ['PickCount', 'SeasonalPercent', 'RecentlyWatchedDays', 'RediscoverAfterDays', 'RediscoverPercent', 'MinCommunityRating', 'NewReleasePercent', 'NewReleaseDays', 'MaxPerGenrePercent', 'PlaylistName', 'SeasonPlaylistName', 'SeasonPlaylistCount', 'MirrorPath', 'DiscordWebhookUrl', 'DiscordPicksCount', 'PublicServerUrl'].forEach(function (k) {
+                    ['PickCount', 'SeasonalPercent', 'RecentlyWatchedDays', 'RediscoverAfterDays', 'RediscoverPercent', 'MinCommunityRating', 'NewReleasePercent', 'NewReleaseDays', 'MaxPerGenrePercent', 'PlaylistName', 'SeasonPlaylistName', 'SeasonPlaylistCount', 'MirrorPath', 'DiscordWebhookUrl', 'DiscordPicksCount', 'PublicServerUrl', 'EditorsChoiceName', 'EditorsChoiceCount', 'EditorsChoiceSeasonalPercent', 'EditorsChoiceNewPercent', 'EditorsChoiceShowPercent', 'EditorsChoiceKeepDays'].forEach(function (k) {
                         $('#' + k).value = config[k] == null ? '' : config[k];
                     });
                     CHECKS.forEach(function (k) {
@@ -963,6 +1017,18 @@
                         return '<label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-user="' + esc(u.Id) + '"' +
                             (userIds.indexOf(u.Id.replace(/-/g, '').toLowerCase()) >= 0 ? ' checked' : '') + '><span>' + esc(u.Name) + '</span></label>';
                     }).join('');
+
+                    var ecUserIds = (config.EditorsChoiceUserIds || []).map(function (x) { return x.replace(/-/g, '').toLowerCase(); });
+                    $('#spEcUsers').innerHTML = users.map(function (u) {
+                        return '<label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-ecuser="' + esc(u.Id) + '"' +
+                            (ecUserIds.indexOf(u.Id.replace(/-/g, '').toLowerCase()) >= 0 ? ' checked' : '') + '><span>' + esc(u.Name) + '</span></label>';
+                    }).join('');
+
+                    var ecLibIds = config.EditorsChoiceShowLibraryIds || [];
+                    $('#spEcShowLibraries').innerHTML = folders.filter(function (f) { return f.CollectionType === 'tvshows'; }).map(function (f) {
+                        return '<label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-ecshowlib="' + esc(f.ItemId) + '"' +
+                            (ecLibIds.indexOf(f.ItemId) >= 0 ? ' checked' : '') + '><span>' + esc(f.Name) + '</span></label>';
+                    }).join('') || '<p class="sp-hint">No TV libraries found.</p>';
 
                     var mirrorUser = (config.MirrorUserId || '').replace(/-/g, '').toLowerCase();
                     $('#MirrorUserId').innerHTML = '<option value="">Choose a user</option>' + users.map(function (u) {
@@ -1092,6 +1158,14 @@
                 });
                 config.LibraryIds = Array.prototype.map.call(page.querySelectorAll('[data-lib]:checked'), function (c) { return c.getAttribute('data-lib'); });
                 config.EnabledUserIds = Array.prototype.map.call(page.querySelectorAll('[data-user]:checked'), function (c) { return c.getAttribute('data-user'); });
+                config.EditorsChoiceName = $('#EditorsChoiceName').value.trim() || "Editor's Choice";
+                config.EditorsChoiceCount = Math.max(1, Math.round(num('EditorsChoiceCount', 20)));
+                config.EditorsChoiceSeasonalPercent = Math.round(num('EditorsChoiceSeasonalPercent', 35));
+                config.EditorsChoiceNewPercent = Math.round(num('EditorsChoiceNewPercent', 50));
+                config.EditorsChoiceShowPercent = Math.round(num('EditorsChoiceShowPercent', 30));
+                config.EditorsChoiceKeepDays = Math.max(0, Math.round(num('EditorsChoiceKeepDays', 7)));
+                config.EditorsChoiceUserIds = Array.prototype.map.call(page.querySelectorAll('[data-ecuser]:checked'), function (c) { return c.getAttribute('data-ecuser'); });
+                config.EditorsChoiceShowLibraryIds = Array.prototype.map.call(page.querySelectorAll('[data-ecshowlib]:checked'), function (c) { return c.getAttribute('data-ecshowlib'); });
                 config.Seasons = readSeasons().map(function (s) { delete s._origKey; delete s._open; return s; });
                 return config;
             }
@@ -1172,9 +1246,9 @@
             // ---------- preview (dry run with the settings as they are on the page) ----------
             function previewTable(picks) {
                 if (!picks.length) return '<p class="sp-hint">No films match.</p>';
-                return '<table class="sp-preview-table"><thead><tr><th>Film</th><th>Why</th><th>Genre</th></tr></thead><tbody>' +
+                return '<table class="sp-preview-table"><thead><tr><th>Title</th><th>Why</th><th>Genre</th></tr></thead><tbody>' +
                     picks.map(function (p) {
-                        return '<tr><td>' + esc(p.name) + (p.year ? ' (' + p.year + ')' : '') + '</td><td>' + esc(p.reason) + '</td><td>' + esc((p.genres || [])[0] || '') + '</td></tr>';
+                        return '<tr><td>' + esc(p.name) + (p.year ? ' (' + p.year + ')' : '') + (p.isShow ? ' <small>TV show</small>' : '') + '</td><td>' + esc(p.reason) + '</td><td>' + esc((p.genres || [])[0] || '') + '</td></tr>';
                     }).join('') + '</tbody></table>';
             }
 
@@ -1196,6 +1270,9 @@
                     r.seasonPlaylists.forEach(function (s) {
                         html += '<h3>' + esc(s.name) + ' (' + s.picks.length + ')</h3>' + previewTable(s.picks);
                     });
+                    if (r.editorsChoice) {
+                        html += '<h3>' + esc(r.editorsChoice.name) + ' collection, a fresh draw for everyone (' + r.editorsChoice.picks.length + ')</h3>' + previewTable(r.editorsChoice.picks);
+                    }
                     out.innerHTML = html;
                 }, function () {
                     out.innerHTML = '<p class="sp-hint">Preview failed. Check the server log for SeasonalPicks lines.</p>';

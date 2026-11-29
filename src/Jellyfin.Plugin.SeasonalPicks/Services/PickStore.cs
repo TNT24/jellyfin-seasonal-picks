@@ -15,7 +15,10 @@ public enum PickKind
     Rediscover,
 
     // Appended (not inserted) so saved state files keep their meaning.
-    NewRelease
+    NewRelease,
+
+    /// <summary>Editor's Choice: a new season of a show watched before.</summary>
+    NewSeason
 }
 
 public class PickEntry
