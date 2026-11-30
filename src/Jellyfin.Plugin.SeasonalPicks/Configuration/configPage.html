@@ -17,7 +17,10 @@
         #SeasonalPicksConfigPage [hidden] { display: none !important; }
         #SeasonalPicksConfigPage .sp-hint { opacity: .7; font-size: .9em; margin: -.2em 0 1em; }
         #SeasonalPicksConfigPage .sp-checks { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
-        #SeasonalPicksConfigPage .sp-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 1.5em; }
+        #SeasonalPicksConfigPage .sp-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 1.5em; align-items: start; }
+        /* Labels wrap to one or two lines depending on their length; give them all two lines, text at the bottom,
+           so the boxes in a row line up. */
+        #SeasonalPicksConfigPage .sp-grid2 .inputLabel { display: flex; align-items: flex-end; min-height: 2.6em; line-height: 1.3; }
 
         /* Header */
         #SeasonalPicksConfigPage .sp-hero { position: relative; overflow: hidden; margin: 1em 0 1.2em; padding: 1.4em 1.5em 1.2em; border-radius: 14px; border: 1px solid var(--sp-line);
@@ -146,6 +149,7 @@
                 <div class="sp-tabs" id="spTabs" role="tablist">
                     <button type="button" class="sp-tab" role="tab" data-tab="picks" aria-selected="true">Picks</button>
                     <button type="button" class="sp-tab" role="tab" data-tab="output" aria-selected="false">Where picks show</button>
+                    <button type="button" class="sp-tab" role="tab" data-tab="editors" aria-selected="false">Editor's Choice</button>
                     <button type="button" class="sp-tab" role="tab" data-tab="seasons" aria-selected="false">Seasons</button>
                     <button type="button" class="sp-tab" role="tab" data-tab="covers" aria-selected="false">Covers</button>
                     <button type="button" class="sp-tab" role="tab" data-tab="preview" aria-selected="false">Preview</button>
@@ -280,60 +284,6 @@
                     </div>
 
                     <div class="sp-section">
-                        <h2>Editor's Choice collection</h2>
-                        <p class="sp-hint">One collection for the whole server: new films and shows, older ones nobody below has watched, and titles for the season that's on (those can be rewatches). It's refreshed with everything else, and a title is swapped out as soon as someone finishes it (for a show, any episode). Made for the Editor's Choice plugin: choose its "Collections" mode and tick this collection.</p>
-                        <label class="checkboxContainer">
-                            <input is="emby-checkbox" type="checkbox" id="EnableEditorsChoice">
-                            <span>Keep an Editor's Choice collection</span>
-                        </label>
-                        <div class="fieldDescription">Turning it off deletes the collection. Untick it in Editor's Choice first.</div>
-                        <div class="sp-grid2">
-                            <div class="inputContainer">
-                                <input is="emby-input" type="text" id="EditorsChoiceName" label="Collection name">
-                            </div>
-                            <div class="inputContainer">
-                                <input is="emby-input" type="number" id="EditorsChoiceCount" min="1" max="200" label="Films and shows in it">
-                            </div>
-                            <div class="inputContainer">
-                                <input is="emby-input" type="number" id="EditorsChoiceSeasonalPercent" min="0" max="100" label="In-season share (%)">
-                                <div class="fieldDescription">Used only while a season is on.</div>
-                            </div>
-                            <div class="inputContainer">
-                                <input is="emby-input" type="number" id="EditorsChoiceNewPercent" min="0" max="100" label="New releases share of the rest (%)">
-                                <div class="fieldDescription">The rest are older titles nobody has watched. "Counts as new for" on the Picks tab decides what's new.</div>
-                            </div>
-                            <div class="inputContainer">
-                                <input is="emby-input" type="number" id="EditorsChoiceShowPercent" min="0" max="100" label="Shows share (%)">
-                                <div class="fieldDescription">Of each part of the list, when there are enough shows. The rest are films.</div>
-                            </div>
-                            <div class="inputContainer">
-                                <input is="emby-input" type="number" id="EditorsChoiceKeepDays" min="0" max="90" label="Keep the same titles for (days, 0 = new every day)">
-                                <div class="fieldDescription">In between, only titles that are watched or no longer fit are swapped. A season starting or ending draws a new list.</div>
-                            </div>
-                        </div>
-                        <label class="checkboxContainer">
-                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceIncludeShows">
-                            <span>Include TV shows</span>
-                        </label>
-                        <label class="checkboxContainer">
-                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceNewSeasons">
-                            <span>New season: count a show you've watched before as new when a new season hasn't been started</span>
-                        </label>
-                        <p class="sp-hint">Only titles with a backdrop picture are picked, since a banner shows each one over its backdrop.</p>
-                        <label class="checkboxContainer">
-                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceHidden">
-                            <span>Hide the collection from everyone except administrators</span>
-                        </label>
-                        <div class="fieldDescription">Adds the tag "seasonal-picks-editors-choice" to each other user's blocked tags (Users → Parental control), so the collection isn't listed for them. Its films and shows aren't affected, and Editor's Choice still shows them. Administrators keep seeing it, so they can tick it in Editor's Choice.</div>
-                        <h3>Whose watching counts</h3>
-                        <p class="sp-hint">A title counts as watched when any of these users has watched it. None ticked = the users on the Picks tab.</p>
-                        <div class="sp-checks" id="spEcUsers"></div>
-                        <h3>TV libraries</h3>
-                        <p class="sp-hint">None ticked = every TV library. Films come from the libraries on the Picks tab.</p>
-                        <div class="sp-checks" id="spEcShowLibraries"></div>
-                    </div>
-
-                    <div class="sp-section">
                         <h2>Web client</h2>
                         <label class="checkboxContainer">
                             <input is="emby-checkbox" type="checkbox" id="EnableWebScreen">
@@ -393,6 +343,63 @@
                             <div class="fieldDescription">An address Discord can reach. Films then link to Jellyfin, and posters still show with pictures turned off.</div>
                         </div>
                         <button is="emby-button" type="button" id="spTestDiscord" class="raised emby-button"><span>Save and send a test message</span></button>
+                    </div>
+                </div>
+
+                <!-- Editor's Choice -->
+                <div data-panel="editors" role="tabpanel" hidden>
+                    <div class="sp-section">
+                        <h2>Editor's Choice collection</h2>
+                        <p class="sp-hint">One collection for the whole server: new films and shows, older ones nobody below has watched, and titles for the season that's on (those can be rewatches). It's refreshed with everything else, and a title is swapped out as soon as someone finishes it (for a show, any episode). Shown by a home-screen banner: in Seasonal Picks Banner choose the "Seasonal Picks" mode (it finds the collection by itself, and labels each title with why it's there), or in the Editor's Choice plugin choose "Collections" and tick this collection.</p>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EnableEditorsChoice">
+                            <span>Keep an Editor's Choice collection</span>
+                        </label>
+                        <div class="fieldDescription">Turning it off deletes the collection. If the Editor's Choice plugin uses it, untick it there first.</div>
+                        <div class="sp-grid2">
+                            <div class="inputContainer">
+                                <input is="emby-input" type="text" id="EditorsChoiceName" label="Collection name">
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceCount" min="1" max="200" label="Films and shows in it">
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceSeasonalPercent" min="0" max="100" label="In-season share (%)">
+                                <div class="fieldDescription">Used only while a season is on.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceNewPercent" min="0" max="100" label="New releases share of the rest (%)">
+                                <div class="fieldDescription">The rest are older titles nobody has watched. "Counts as new for" on the Picks tab decides what's new.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceShowPercent" min="0" max="100" label="Shows share (%)">
+                                <div class="fieldDescription">Of each part of the list, when there are enough shows. The rest are films.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceKeepDays" min="0" max="90" label="Keep the same titles for (days, 0 = new every day)">
+                                <div class="fieldDescription">In between, only titles that are watched or no longer fit are swapped. A season starting or ending draws a new list.</div>
+                            </div>
+                        </div>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceIncludeShows">
+                            <span>Include TV shows</span>
+                        </label>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceNewSeasons">
+                            <span>New season: count a show you've watched before as new when a new season hasn't been started</span>
+                        </label>
+                        <p class="sp-hint">Only titles with a backdrop picture are picked, since a banner shows each one over its backdrop.</p>
+                        <label class="checkboxContainer">
+                            <input is="emby-checkbox" type="checkbox" id="EditorsChoiceHidden">
+                            <span>Hide the collection from everyone except administrators</span>
+                        </label>
+                        <div class="fieldDescription">Adds the tag "seasonal-picks-editors-choice" to each other user's blocked tags (Users → Parental control), so the collection isn't listed for them. Its films and shows aren't affected, and Editor's Choice still shows them. Administrators keep seeing it, so they can tick it in Editor's Choice.</div>
+                        <h3>Whose watching counts</h3>
+                        <p class="sp-hint">A title counts as watched when any of these users has watched it. None ticked = the users on the Picks tab.</p>
+                        <div class="sp-checks" id="spEcUsers"></div>
+                        <h3>TV libraries</h3>
+                        <p class="sp-hint">None ticked = every TV library. Films come from the libraries on the Picks tab.</p>
+                        <div class="sp-checks" id="spEcShowLibraries"></div>
                     </div>
                 </div>
 
@@ -897,7 +904,23 @@
                 return Array.prototype.map.call(page.querySelectorAll('.sp-season'), readSeason);
             }
 
+            // This year's start date of a season (moving ones from Easter or Lunar New Year).
+            function startThisYear(s) {
+                var y = new Date().getFullYear();
+                var win = movingWindow(s, y);
+                return win ? win.from : new Date(y, (s.StartMonth || 1) - 1, s.StartDay || 1);
+            }
+
+            // Listed by date, January to December; same-day seasons keep their order.
+            function byDate(seasons) {
+                return seasons
+                    .map(function (s, i) { return { s: s, i: i, t: startThisYear(s).getTime() }; })
+                    .sort(function (a, b) { return (a.t - b.t) || (a.i - b.i); })
+                    .map(function (x) { return x.s; });
+            }
+
             function renderSeasons(seasons) {
+                seasons = byDate(seasons);
                 $('#spSeasons').innerHTML = seasons.map(seasonHtml).join('');
                 page.querySelectorAll('#spSeasons .sp-covercard').forEach(refreshSmall);
                 renderToday(seasons);
@@ -978,8 +1001,9 @@
                 seasons.push(s);
                 renderSeasons(seasons);
                 $('#spCatalogue').hidden = true;
+                // Seasons are listed by date, so the new one is wherever its date falls.
                 var cards = page.querySelectorAll('#spSeasons .sp-season');
-                var card = cards[cards.length - 1];
+                var card = cards[byDate(seasons).indexOf(s)] || cards[cards.length - 1];
                 card.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 if (!c.preset) card.querySelector('[data-f="Name"]').focus();
             }

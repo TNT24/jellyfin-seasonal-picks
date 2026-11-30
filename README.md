@@ -116,7 +116,7 @@ When a user finishes a pick or marks it played, it's replaced straight away (pla
 
 ## Editor's Choice collection
 
-Turned on under *Where picks show → Editor's Choice collection*. One collection for the whole server (default name "Editor's Choice", 20 titles), for a home-screen banner:
+Turned on in the settings' own *Editor's Choice* tab. One collection for the whole server (default name "Editor's Choice", 20 titles), for a home-screen banner:
 
 - **[Seasonal Picks Banner](https://github.com/TNT24/jellyfin-seasonal-picks-banner)** (recommended): set its mode to **Seasonal Picks: Editor's Choice**. It finds the collection by its tag, even when it's hidden from everyone, and labels each title with why it's there ("New Season Added", "New release", "Christmas pick", "Not watched yet").
 - **[Editor's Choice](https://github.com/lachlandcp/jellyfin-editors-choice-plugin)**: set its mode to **Collections** and tick this collection.

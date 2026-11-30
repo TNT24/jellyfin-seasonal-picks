@@ -4,6 +4,9 @@ The settings page shows this list under **What's new**. The newest version goes 
 
 ## 1.10.1 - 2026-11-30
 - Fixed: films about going on holiday (a vacation), such as The Inbetweeners 2, were picked for Christmas. The Christmas season no longer counts the "holiday" tag, which TMDb also uses for trips away. Your other Christmas words are kept.
+- The Editor's Choice settings have their own tab.
+- Seasons are listed by date, January to December.
+- The boxes on the settings page line up in neat rows.
 - Editor's Choice: a title kept from earlier in the week as a Christmas pick is swapped for one that really fits the season if it no longer matches.
 
 ## 1.10.0 - 2026-11-29
