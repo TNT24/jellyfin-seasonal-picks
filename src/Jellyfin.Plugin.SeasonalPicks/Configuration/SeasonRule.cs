@@ -185,7 +185,8 @@ public class SeasonRule
             Name = "Christmas",
             Color = "#C8102E",
             StartMonth = 11, StartDay = 20, EndMonth = 12, EndDay = 31,
-            Tags = new[] { "christmas", "holiday", "christmas party", "christmas eve", "christmas tree", "christmas movie", "santa claus", "christmas carol", "christmas present", "hanukkah" },
+            // Not "holiday": TMDb also tags films about going on holiday (a vacation) with it, e.g. The Inbetweeners 2.
+            Tags = new[] { "christmas", "christmas party", "christmas eve", "christmas tree", "christmas movie", "santa claus", "christmas carol", "christmas present", "hanukkah" },
             Keywords = new[]
             {
                 "christmas", "xmas", "christmas eve", "christmas day", "santa", "santa claus", "saint nick", "st. nick",

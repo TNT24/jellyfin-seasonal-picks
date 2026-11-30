@@ -255,6 +255,30 @@ public class SeasonTests
         Assert.Single(cfg.Seasons);
     }
 
+    [Fact]
+    public void Christmas_loses_the_holiday_tag_once_and_keeps_the_users_own_words()
+    {
+        var christmas = new SeasonRule
+        {
+            Name = "Christmas",
+            Tags = new[] { "christmas", "Holiday", "christmas tree" },
+            Keywords = new[] { "christmas", "deck" }
+        };
+        var halloween = new SeasonRule { Name = "Halloween", Tags = new[] { "holiday", "halloween" } };
+        var cfg = new PluginConfiguration { ConfigVersion = 8, Seasons = new[] { christmas, halloween } };
+
+        Assert.True(cfg.MigrateToLatest());
+        Assert.Equal(new[] { "christmas", "christmas tree" }, christmas.Tags);
+        Assert.Equal(new[] { "christmas", "deck" }, christmas.Keywords); // keywords untouched
+        Assert.Equal(new[] { "holiday", "halloween" }, halloween.Tags);   // only Christmas changes
+
+        // Added back by the user afterwards: kept.
+        christmas.Tags = christmas.Tags.Append("holiday").ToArray();
+        Assert.False(cfg.MigrateToLatest());
+        Assert.Contains("holiday", christmas.Tags);
+        Assert.DoesNotContain("holiday", SeasonRule.Defaults().First(s => s.Name == "Christmas").Tags);
+    }
+
     [Theory]
     [InlineData(2024, 2, 10)]
     [InlineData(2025, 1, 29)]

@@ -295,6 +295,18 @@ public class PluginConfiguration : BasePluginConfiguration
             ConfigVersion = 8;
         }
 
+        if (ConfigVersion < 9)
+        {
+            // v9: "holiday" no longer marks a Christmas film. TMDb also uses it for films about going on holiday
+            // (a vacation), so summer comedies such as The Inbetweeners 2 were picked for Christmas.
+            foreach (var s in Seasons.Where(s => string.Equals(s.Name, "Christmas", StringComparison.OrdinalIgnoreCase)))
+            {
+                s.Tags = s.Tags.Where(t => !string.Equals(t, "holiday", StringComparison.OrdinalIgnoreCase)).ToArray();
+            }
+
+            ConfigVersion = 9;
+        }
+
         return ConfigVersion != start;
     }
 

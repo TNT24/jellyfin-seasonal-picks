@@ -736,9 +736,13 @@ public class PickEngine
     public static List<PickEntry> TopUpEditorsChoice(IReadOnlyList<(PickEntry Entry, string Key)> current, List<Candidate> candidates, PluginConfiguration cfg, Random rng)
     {
         var count = Math.Max(1, cfg.EditorsChoiceCount);
-        var valid = candidates.Select(c => c.Key).ToHashSet();
+        var byKey = candidates.GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First());
         var byItem = candidates.ToDictionary(c => c.Item.Id);
-        var kept = current.Where(x => valid.Contains(x.Key)).Take(count).ToList();
+        // Still fits: still a candidate, and a seasonal pick still matches the season (its season words may have
+        // changed since it was picked, so it would otherwise keep its "Christmas pick" label all week).
+        bool Fits((PickEntry Entry, string Key) x) => byKey.TryGetValue(x.Key, out var c)
+            && (x.Entry.Kind != PickKind.Seasonal || c.Season is not null);
+        var kept = current.Where(Fits).Take(count).ToList();
         var result = kept.Select(x => x.Entry).ToList();
         var taken = kept.Select(x => x.Key).ToHashSet();
 
@@ -754,7 +758,7 @@ public class PickEngine
             return true;
         }
 
-        foreach (var (entry, key) in current.Where(x => !valid.Contains(x.Key)))
+        foreach (var (entry, key) in current.Where(x => !Fits(x)))
         {
             if (result.Count >= count)
             {

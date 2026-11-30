@@ -245,6 +245,29 @@ public class EditorsChoiceTests
     }
 
     [Fact]
+    public void Top_up_swaps_a_seasonal_pick_that_no_longer_matches_the_season()
+    {
+        var cfg = Cfg(c => c.EditorsChoiceCount = 2);
+        var stillChristmas = Film("A Christmas Tale", "A family gathers on christmas eve.");
+        var notChristmas = Film("Lads Abroad", "Four friends go travelling in Australia.");
+        var otherChristmas = Film("Santa Returns", "Santa Claus has one more delivery.");
+        var candidates = Candidates(cfg, December, new BaseItem[] { stillChristmas, notChristmas, otherChristmas }.Select(i => (i, default(WatchInfo))));
+        Assert.Null(candidates.Single(c => c.Item.Id == notChristmas.Id).Season); // still a candidate, but not for Christmas
+
+        // Both were kept as "Christmas pick" (picked when the season's words were different).
+        var entry = (BaseItem i) => (new PickEntry { ItemId = i.Id, Kind = PickKind.Seasonal, Reason = "Christmas pick" }, PickEngine.MovieKey(i));
+        var current = new[] { entry(stillChristmas), entry(notChristmas) };
+
+        for (var seed = 0; seed < 5; seed++)
+        {
+            var ids = PickEngine.TopUpEditorsChoice(current, candidates, cfg, new Random(seed)).Select(p => p.ItemId).ToList();
+            Assert.Equal(stillChristmas.Id, ids[0]);        // still fits: kept
+            Assert.DoesNotContain(notChristmas.Id, ids);    // no longer Christmas: swapped
+            Assert.Equal(otherChristmas.Id, ids[1]);        // for a real Christmas pick
+        }
+    }
+
+    [Fact]
     public void Read_api_lists_only_titles_the_viewer_may_see_in_order()
     {
         var kept = Film("Kept");
