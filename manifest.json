@@ -9,6 +9,22 @@
         "imageUrl":  "https://raw.githubusercontent.com/TNT24/jellyfin-seasonal-picks/main/docs/logo.png",
         "versions":  [
                          {
+                             "version":  "1.11.1.12",
+                             "changelog":  "The Always and Never lists only search the libraries picks come from: your chosen movie libraries and TV libraries. The Suggested folder\u0027s copies are left out.",
+                             "targetAbi":  "12.1.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.11.1/SeasonalPicks_1.11.1.12.zip",
+                             "checksum":  "386170958e3fc4e53435c6bf6850930a",
+                             "timestamp":  "2026-12-01T22:16:13.6332916Z"
+                         },
+                         {
+                             "version":  "1.11.1.11",
+                             "changelog":  "The Always and Never lists only search the libraries picks come from: your chosen movie libraries and TV libraries. The Suggested folder\u0027s copies are left out.",
+                             "targetAbi":  "10.11.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.11.1/SeasonalPicks_1.11.1.11.zip",
+                             "checksum":  "395c77918a0705c6b76a4502bc2ef981",
+                             "timestamp":  "2026-12-01T22:16:13.6332916Z"
+                         },
+                         {
                              "version":  "1.11.0.12",
                              "changelog":  "New: each season has an \"Always count\" and a \"Never count\" list. Search your films and shows to add one. A title on the Always list is a strong match for that season whatever its tags or description say, such as Die Hard for Christmas. A title on the Never list is never a seasonal pick for it, and isn\u0027t hidden when the season is off. Titles are remembered by their IMDb or TMDb ID, so they still match after a rescan or on another copy of the same film.",
                              "targetAbi":  "12.1.0.0",
