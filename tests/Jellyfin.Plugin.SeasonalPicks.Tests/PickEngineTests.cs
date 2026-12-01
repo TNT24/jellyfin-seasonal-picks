@@ -109,6 +109,66 @@ public class PickEngineTests
         Assert.Equal(PickEngine.GenreMatch, c!.SeasonStrength);
     }
 
+    // ---------- Always / Never title lists ----------
+
+    private static PluginConfiguration WithTitles(string season, SeasonTitle[]? always = null, SeasonTitle[]? never = null)
+    {
+        var cfg = new PluginConfiguration();
+        var s = cfg.Seasons.First(x => x.Name == season);
+        s.AlwaysTitles = always ?? Array.Empty<SeasonTitle>();
+        s.NeverTitles = never ?? Array.Empty<SeasonTitle>();
+        return cfg;
+    }
+
+    [Fact]
+    public void Always_title_is_a_strong_seasonal_match_without_any_words()
+    {
+        var film = Film("Die Hard", "An off-duty cop takes on terrorists in a tower.", new[] { "Action" }, tmdb: "562");
+        var cfg = WithTitles("Christmas", always: new[] { new SeasonTitle { Key = "tmdb-movie:562", Name = "Die Hard" } });
+        var c = PickEngine.Evaluate(film, Unwatched, Ctx(December, cfg));
+        Assert.Equal("Christmas", c!.Season!.Name);
+        Assert.Equal(PickEngine.StrongMatch, c.SeasonStrength);
+    }
+
+    [Fact]
+    public void Always_title_is_hidden_out_of_season()
+    {
+        var film = Film("Die Hard", "An off-duty cop takes on terrorists in a tower.", new[] { "Action" }, tmdb: "562");
+        var cfg = WithTitles("Christmas", always: new[] { new SeasonTitle { Key = "tmdb-movie:562" } });
+        Assert.Null(PickEngine.Evaluate(film, Unwatched, Ctx(July, cfg)));
+    }
+
+    [Fact]
+    public void Never_title_is_not_seasonal_and_not_hidden_out_of_season()
+    {
+        var film = Film("A Christmas Story", "Ralphie wants a Christmas present.", new[] { "Comedy" }, tmdb: "850");
+        var cfg = WithTitles("Christmas", never: new[] { new SeasonTitle { Key = "tmdb-movie:850" } });
+        Assert.NotNull(PickEngine.Evaluate(film, Unwatched, Ctx(July, cfg)));
+        var c = PickEngine.Evaluate(film, Unwatched, Ctx(December, cfg));
+        Assert.NotNull(c);
+        Assert.Null(c!.Season);
+    }
+
+    [Fact]
+    public void Never_beats_always_on_the_same_season()
+    {
+        var film = Film("Gremlins", "Mogwai rules.", new[] { "Comedy" }, tmdb: "927");
+        var t = new SeasonTitle { Key = "tmdb-movie:927" };
+        var cfg = WithTitles("Christmas", always: new[] { t }, never: new[] { t });
+        Assert.Null(PickEngine.Evaluate(film, Unwatched, Ctx(December, cfg))!.Season);
+    }
+
+    [Fact]
+    public void Title_keys_cover_imdb_tmdb_and_item_id()
+    {
+        var film = Film("Die Hard", tmdb: "562");
+        film.SetProviderId(MetadataProvider.Imdb, "tt0095016");
+        var keys = PickEngine.TitleKeys(film);
+        Assert.Contains("tmdb-movie:562", keys);
+        Assert.Contains("IMDB:TT0095016", keys);
+        Assert.Contains("id:" + film.Id.ToString("N"), keys);
+    }
+
     // ---------- watch history ----------
 
     [Fact]

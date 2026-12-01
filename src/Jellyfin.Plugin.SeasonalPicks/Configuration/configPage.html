@@ -31,6 +31,20 @@
         #SeasonalPicksConfigPage .sp-pill { font-size: .78em; padding: .2em .7em; border-radius: 999px; border: 1px solid var(--sp-line); background: var(--sp-soft); white-space: nowrap; }
         #SeasonalPicksConfigPage button.sp-pill { color: inherit; font: inherit; font-size: .78em; cursor: pointer; }
         #SeasonalPicksConfigPage .sp-status { display: flex; flex-wrap: wrap; gap: .5em; }
+        /* Always / Never title lists on a season */
+        #SeasonalPicksConfigPage .sp-titles { margin: .4em 0 1em; }
+        #SeasonalPicksConfigPage .sp-titles h4 { margin: .6em 0 .35em; font-size: .95em; }
+        #SeasonalPicksConfigPage .sp-titles .sp-hint { margin: 0 0 .45em; }
+        #SeasonalPicksConfigPage .sp-title-chips { display: flex; flex-wrap: wrap; margin: 0 0 .5em; }
+        #SeasonalPicksConfigPage .sp-title-chip { display: inline-flex; align-items: center; margin: 0 .4em .4em 0; padding: .25em .3em .25em .75em; border-radius: 999px; background: var(--sp-soft); border: 1px solid var(--sp-line); font-size: .88em; }
+        #SeasonalPicksConfigPage .sp-title-chip button { margin-left: .35em; border: 0; background: none; color: inherit; cursor: pointer; font-size: 1.1em; line-height: 1; padding: 0 .3em; opacity: .7; }
+        #SeasonalPicksConfigPage .sp-title-chip button:hover { opacity: 1; }
+        #SeasonalPicksConfigPage .sp-lookup { position: relative; max-width: 28em; }
+        #SeasonalPicksConfigPage .sp-lookup input { width: 100%; box-sizing: border-box; padding: .45em .6em; border-radius: .3em; border: 1px solid var(--sp-line); background: rgba(0,0,0,.25); color: inherit; font: inherit; }
+        #SeasonalPicksConfigPage .sp-lookup-results { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: .2em; background: #1f1f1f; border: 1px solid var(--sp-line); border-radius: .3em; max-height: 18em; overflow-y: auto; }
+        #SeasonalPicksConfigPage .sp-lookup-results button { display: block; width: 100%; text-align: left; padding: .5em .7em; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+        #SeasonalPicksConfigPage .sp-lookup-results button:hover, #SeasonalPicksConfigPage .sp-lookup-results button:focus { background: var(--sp-soft); }
+        #SeasonalPicksConfigPage .sp-lookup-results .sp-none { padding: .5em .7em; opacity: .7; }
         #SeasonalPicksConfigPage .sp-chip { display: inline-flex; align-items: center; gap: .45em; font-size: .88em; padding: .35em .8em; border-radius: 999px; background: var(--sp-soft); border: 1px solid var(--sp-line); }
         #SeasonalPicksConfigPage .sp-chip i { width: .7em; height: .7em; border-radius: 50%; background: var(--c, #888); flex: none; }
         #SeasonalPicksConfigPage .sp-chip b { font-weight: 600; }
@@ -856,10 +870,80 @@
                     '<div class="inputContainer"><input is="emby-input" type="text" data-f="Genres" label="Genres" value="' + esc((s.Genres || []).join(', ')) + '"></div>' +
                     '<div class="inputContainer"><input is="emby-input" type="text" data-f="Tags" label="Tags" value="' + esc((s.Tags || []).join(', ')) + '"></div>' +
                     '</div>' +
+                    titleListHtml('AlwaysTitles', 'Always count as ' + s.Name, 'These count for this season whatever their tags or description say.', s.AlwaysTitles) +
+                    titleListHtml('NeverTitles', 'Never count as ' + s.Name, 'These are never seasonal picks for it, even if a word matches. They can still be picked otherwise.', s.NeverTitles) +
                     '<label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-f="HideOutOfSeason"' + (s.HideOutOfSeason ? ' checked' : '') + '><span>Hide out of season</span></label>' +
                     coverBlockHtml() +
                     designerHtml(s.Cover, s.Theme) +
                     '</div></div>';
+            }
+
+            // ---------- Always / Never title lists ----------
+            function titleLabel(t) { return t.Name + (t.Year ? ' (' + t.Year + ')' : ''); }
+            function titleChipHtml(t) {
+                return '<span class="sp-title-chip" data-key="' + esc(t.Key) + '" data-name="' + esc(t.Name) + '" data-year="' + esc(t.Year || '') + '">' +
+                    esc(titleLabel(t)) + '<button type="button" data-unlist title="Remove ' + esc(titleLabel(t)) + '">\u00d7</button></span>';
+            }
+            function titleListHtml(field, heading, hint, titles) {
+                return '<div class="sp-titles" data-titles="' + field + '">' +
+                    '<h4>' + esc(heading) + '</h4><p class="sp-hint">' + esc(hint) + '</p>' +
+                    '<div class="sp-title-chips">' + (titles || []).map(titleChipHtml).join('') + '</div>' +
+                    '<div class="sp-lookup"><input type="search" data-lookup placeholder="Search your films and shows to add one" autocomplete="off" aria-label="' + esc(heading) + ': search to add">' +
+                    '<div class="sp-lookup-results" hidden></div></div></div>';
+            }
+            function readTitles(card, field) {
+                return Array.prototype.map.call(card.querySelectorAll('[data-titles="' + field + '"] .sp-title-chip'), function (c) {
+                    var y = parseInt(c.getAttribute('data-year'), 10);
+                    return { Key: c.getAttribute('data-key'), Name: c.getAttribute('data-name'), Year: isNaN(y) ? null : y };
+                });
+            }
+            // The same key the server builds for a title (PickEngine.TitleKeys): IMDb, else TMDb (movie or tv), else its id.
+            function titleKeyOf(item) {
+                var p = item.ProviderIds || {};
+                var imdb = p.Imdb || p.IMDB || p.imdb, tmdb = p.Tmdb || p.TMDB || p.tmdb;
+                if (imdb) return 'imdb:' + String(imdb).trim().toLowerCase();
+                if (tmdb) return (item.Type === 'Series' ? 'tmdb-tv:' : 'tmdb-movie:') + String(tmdb).trim();
+                return 'id:' + String(item.Id).replace(/-/g, '').toLowerCase();
+            }
+            var lookupTimer = null, lookupSeq = 0;
+            function runLookup(input) {
+                var box = input.parentNode.querySelector('.sp-lookup-results');
+                var term = input.value.trim();
+                clearTimeout(lookupTimer);
+                if (term.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+                var seq = ++lookupSeq;
+                lookupTimer = setTimeout(function () {
+                    ApiClient.getItems(ApiClient.getCurrentUserId(), {
+                        searchTerm: term, IncludeItemTypes: 'Movie,Series', Recursive: true, Limit: 10, Fields: 'ProviderIds,ProductionYear'
+                    }).then(function (r) {
+                        if (seq !== lookupSeq) return;
+                        var items = (r && r.Items) || [];
+                        box.innerHTML = items.length ? items.map(function (it) {
+                            var t = { Key: titleKeyOf(it), Name: it.Name, Year: it.ProductionYear || null };
+                            return '<button type="button" data-pick-title data-key="' + esc(t.Key) + '" data-name="' + esc(t.Name) + '" data-year="' + esc(t.Year || '') + '">' +
+                                esc(titleLabel(t)) + ' <span class="sp-hint">' + (it.Type === 'Series' ? 'show' : 'film') + '</span></button>';
+                        }).join('') : '<div class="sp-none">Nothing found</div>';
+                        box.hidden = false;
+                    }, function () {
+                        if (seq !== lookupSeq) return;
+                        box.innerHTML = '<div class="sp-none">Search failed</div>';
+                        box.hidden = false;
+                    });
+                }, 250);
+            }
+            function pickTitle(btn) {
+                var list = btn.closest('.sp-titles');
+                var key = btn.getAttribute('data-key');
+                var chips = list.querySelector('.sp-title-chips');
+                var already = Array.prototype.some.call(chips.querySelectorAll('.sp-title-chip'), function (c) { return c.getAttribute('data-key') === key; });
+                if (!already) {
+                    var y = parseInt(btn.getAttribute('data-year'), 10);
+                    chips.insertAdjacentHTML('beforeend', titleChipHtml({ Key: key, Name: btn.getAttribute('data-name'), Year: isNaN(y) ? null : y }));
+                }
+                var input = list.querySelector('[data-lookup]');
+                input.value = '';
+                list.querySelector('.sp-lookup-results').hidden = true;
+                input.focus();
             }
 
             function toggleSeason(card, open) {
@@ -890,6 +974,8 @@
                     Keywords: list(f('Keywords').value),
                     Genres: list(f('Genres').value),
                     Tags: list(f('Tags').value),
+                    AlwaysTitles: readTitles(el, 'AlwaysTitles'),
+                    NeverTitles: readTitles(el, 'NeverTitles'),
                     HideOutOfSeason: f('HideOutOfSeason').checked,
                     Theme: f('Theme').value || 'auto',
                     Cover: readStyle(el),
@@ -1309,6 +1395,10 @@
             });
 
             page.addEventListener('click', function (e) {
+                var pick = e.target.closest('[data-pick-title]');
+                if (pick) { pickTitle(pick); return; }
+                var unlist = e.target.closest('[data-unlist]');
+                if (unlist) { unlist.closest('.sp-title-chip').remove(); return; }
                 var tab = e.target.closest('[data-tab], [data-goto]');
                 if (tab) {
                     showTab(tab.getAttribute('data-tab') || tab.getAttribute('data-goto'));
@@ -1356,6 +1446,10 @@
 
             function onEdit(e) {
                 var t = e.target;
+                if (t.matches('[data-lookup]')) {
+                    if (e.type === 'input') runLookup(t);
+                    return;
+                }
                 if (t.matches('input[type=range][data-s]')) {
                     t.parentNode.querySelector('output').textContent = t.value;
                 }

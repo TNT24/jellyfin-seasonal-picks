@@ -6,6 +6,20 @@ using System.Xml.Serialization;
 namespace Jellyfin.Plugin.SeasonalPicks.Configuration;
 
 /// <summary>
+/// A film or show chosen by hand for a season's Always or Never list. <see cref="Key"/> identifies it across rescans
+/// and copies: "imdb:tt0099785", "tmdb-movie:771", "tmdb-tv:1396", or "id:&lt;jellyfin item id&gt;" when it has neither.
+/// </summary>
+public class SeasonTitle
+{
+    public string Key { get; set; } = string.Empty;
+
+    /// <summary>For showing the list; matching uses only the key.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    public int? Year { get; set; }
+}
+
+/// <summary>
 /// A calendar window (e.g. Oct 1 - Oct 31) and how to recognise movies that belong to it.
 /// Keywords/tags are a strong match; genres are a weaker one.
 /// </summary>
@@ -38,6 +52,12 @@ public class SeasonRule
 
     /// <summary>Whole-word matches in the title or overview.</summary>
     public string[] Keywords { get; set; } = Array.Empty<string>();
+
+    /// <summary>Titles that always count for this season, whatever their tags or description say.</summary>
+    public SeasonTitle[] AlwaysTitles { get; set; } = Array.Empty<SeasonTitle>();
+
+    /// <summary>Titles that never count for this season (they can still be picked, just not as seasonal).</summary>
+    public SeasonTitle[] NeverTitles { get; set; } = Array.Empty<SeasonTitle>();
 
     /// <summary>Weight multiplier for matching movies while the season is active.</summary>
     public double Boost { get; set; } = 3;

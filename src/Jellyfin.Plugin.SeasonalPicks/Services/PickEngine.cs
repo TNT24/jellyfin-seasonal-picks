@@ -941,6 +941,21 @@ public class PickEngine
 
     private static double MatchStrength(BaseItem item, string text, SeasonRule s, IReadOnlyDictionary<SeasonRule, Regex?> keywords)
     {
+        // Chosen by hand, so these come first: never beats every other rule, always beats tags and words.
+        if (s.NeverTitles.Length > 0 || s.AlwaysTitles.Length > 0)
+        {
+            var keys = TitleKeys(item);
+            if (s.NeverTitles.Any(t => keys.Contains(t.Key)))
+            {
+                return 0;
+            }
+
+            if (s.AlwaysTitles.Any(t => keys.Contains(t.Key)))
+            {
+                return StrongMatch;
+            }
+        }
+
         if (s.Tags.Length > 0 && item.Tags.Any(t => s.Tags.Contains(t, StringComparer.OrdinalIgnoreCase)))
         {
             return StrongMatch;
@@ -957,6 +972,26 @@ public class PickEngine
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Every key a season's Always/Never list may use for this title (see <see cref="SeasonTitle"/>). TMDb keys say
+    /// movie or tv, since TMDb numbers films and shows separately. Lower case.
+    /// </summary>
+    public static HashSet<string> TitleKeys(BaseItem item)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "id:" + item.Id.ToString("N") };
+        if (item.GetProviderId(MetadataProvider.Imdb) is { Length: > 0 } imdb)
+        {
+            keys.Add("imdb:" + imdb.Trim());
+        }
+
+        if (item.GetProviderId(MetadataProvider.Tmdb) is { Length: > 0 } tmdb)
+        {
+            keys.Add((item is MediaBrowser.Controller.Entities.TV.Series ? "tmdb-tv:" : "tmdb-movie:") + tmdb.Trim());
+        }
+
+        return keys;
     }
 
     private static string BuildSearchText(BaseItem item) => item.Name + "\n" + item.OriginalTitle + "\n" + item.Overview;

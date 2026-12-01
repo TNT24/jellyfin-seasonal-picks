@@ -2,6 +2,10 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.11.0 - 2026-12-01
+- New: each season has an "Always count" and a "Never count" list. Search your films and shows to add one. A title on the Always list is a strong match for that season whatever its tags or description say, such as Die Hard for Christmas. A title on the Never list is never a seasonal pick for it, and isn't hidden when the season is off.
+- Titles are remembered by their IMDb or TMDb ID, so they still match after a rescan or on another copy of the same film.
+
 ## 1.10.1 - 2026-11-30
 - Fixed: films about going on holiday (a vacation), such as The Inbetweeners 2, were picked for Christmas. The Christmas season no longer counts the "holiday" tag, which TMDb also uses for trips away. Your other Christmas words are kept.
 - The Editor's Choice settings have their own tab.
