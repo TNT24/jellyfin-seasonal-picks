@@ -246,7 +246,7 @@ public class CoverService
     /// <paramref name="label"/> is the playlist or library name; <paramref name="week"/> is the week of the season, which
     /// picks the scene unless the design pins one. Used for real covers and the settings page's live preview.
     /// </summary>
-    public byte[]? Design(IReadOnlyList<Guid> pickIds, string key, string? seasonName, string color, string? theme, CoverStyle? style, string label, bool wide, int week = 0)
+    public byte[]? Design(IReadOnlyList<Guid> pickIds, string key, string? seasonName, string color, string? theme, CoverStyle? style, string label, bool wide, int week = 0, float scale = 1)
     {
         style ??= new CoverStyle();
         var posters = pickIds
@@ -258,7 +258,7 @@ public class CoverService
 
         var name = seasonName ?? label;
         var background = IsValidKey(key) ? FindBackground(key) : null;
-        return Generate(posters, color, name, label, wide, ThemeOf(seasonName, theme, label), style, background, week);
+        return Generate(posters, color, name, label, wide, ThemeOf(seasonName, theme, label), style, background, week, scale);
     }
 
     /// <summary>The decoration a design uses. <paramref name="seasonName"/> is null for the out-of-season cover.</summary>
@@ -276,18 +276,22 @@ public class CoverService
         CoverTheme theme = CoverTheme.Sparkle,
         CoverStyle? style = null,
         string? backgroundPath = null,
-        int week = 0)
+        int week = 0,
+        float scale = 1)
     {
         style ??= new CoverStyle();
         int width = wide ? 1280 : 1000, height = wide ? 720 : 1000;
         var tint = SKColor.TryParse(hexColor, out var c) ? c : new SKColor(0x3A, 0x6E, 0xA5);
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        // Drawn in full-size units either way; a small preview (scale < 1) just has fewer pixels.
+        scale = Math.Clamp(scale, 0.1f, 1f);
+        using var surface = SKSurface.Create(new SKImageInfo((int)Math.Round(width * scale), (int)Math.Round(height * scale), SKColorType.Rgba8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
+        canvas.Scale(scale);
         canvas.Clear(Darken(tint, 0.35f));
 
         var background = style.Background?.Trim().ToLowerInvariant();
-        if (background == "picture" && backgroundPath is not null && DrawPicture(canvas, backgroundPath, width, height))
+        if (background == "picture" && backgroundPath is not null && DrawPicture(canvas, backgroundPath, width, height, scale))
         {
             // Drawn full-size.
         }
@@ -309,12 +313,12 @@ public class CoverService
             var soft = Math.Min(width, height) * 0.012f;
             using var soften = new SKPaint { ImageFilter = SKImageFilter.CreateBlur(soft, soft, SKShaderTileMode.Clamp) };
             canvas.SaveLayer(soften);
-            DrawPosterGrid(canvas, posterPaths, width, height, wide);
+            DrawPosterGrid(canvas, posterPaths, width, height, wide, scale);
             canvas.Restore();
         }
         else
         {
-            DrawPosterGrid(canvas, posterPaths, width, height, wide);
+            DrawPosterGrid(canvas, posterPaths, width, height, wide, scale);
         }
 
         // Season colour wash, then darken so the decorations and title stand out from the background.
@@ -351,7 +355,7 @@ public class CoverService
     private static byte Percent(int value, int max) => (byte)(Math.Clamp(value, 0, 100) * max / 100);
 
     /// <summary>Poster grid, each poster centre-cropped into its cell.</summary>
-    private static void DrawPosterGrid(SKCanvas canvas, IReadOnlyList<string> posterPaths, int width, int height, bool wide)
+    private static void DrawPosterGrid(SKCanvas canvas, IReadOnlyList<string> posterPaths, int width, int height, bool wide, float scale)
     {
         int cols = wide ? 5 : 3, rows = 2;
         var cellW = (float)width / cols;
@@ -359,7 +363,7 @@ public class CoverService
         var cells = cols * rows;
         for (var i = 0; i < cells && posterPaths.Count > 0; i++)
         {
-            using var bmp = SKBitmap.Decode(posterPaths[i % posterPaths.Count]);
+            using var bmp = DecodeToFit(posterPaths[i % posterPaths.Count], cellW * scale, cellH * scale);
             if (bmp is null)
             {
                 continue;
@@ -371,9 +375,9 @@ public class CoverService
     }
 
     /// <summary>An uploaded background picture, centre-cropped to fill the cover. False if it can't be read.</summary>
-    private static bool DrawPicture(SKCanvas canvas, string path, int width, int height)
+    private static bool DrawPicture(SKCanvas canvas, string path, int width, int height, float scale)
     {
-        using var bmp = SKBitmap.Decode(path);
+        using var bmp = DecodeToFit(path, width * scale, height * scale);
         if (bmp is null)
         {
             return false;
@@ -381,6 +385,34 @@ public class CoverService
 
         DrawCropped(canvas, bmp, new SKRect(0, 0, width, height));
         return true;
+    }
+
+    /// <summary>
+    /// Decodes a picture no bigger than needed to cover <paramref name="w"/> x <paramref name="h"/> pixels. JPEGs decode
+    /// straight to 1/2, 1/4 or 1/8 size, far quicker than a full-size poster that is then shrunk. Null if unreadable.
+    /// </summary>
+    internal static SKBitmap? DecodeToFit(string path, float w, float h)
+    {
+        using var codec = SKCodec.Create(path);
+        if (codec is null)
+        {
+            return null;
+        }
+
+        var info = codec.Info;
+        var need = Math.Max(w / info.Width, h / info.Height);
+        if (need < 1)
+        {
+            var size = codec.GetScaledDimensions(need);
+            if (size.Width >= w * 0.9f && size.Height >= h * 0.9f)
+            {
+                info = info.WithSize(size.Width, size.Height);
+            }
+        }
+
+        var target = info.WithColorType(SKImageInfo.PlatformColorType).WithAlphaType(SKAlphaType.Premul);
+        // If a codec won't decode at the smaller size after all, fall back to the full picture.
+        return SKBitmap.Decode(codec, target) ?? SKBitmap.Decode(path);
     }
 
     private static void DrawCropped(SKCanvas canvas, SKBitmap bmp, SKRect dest)

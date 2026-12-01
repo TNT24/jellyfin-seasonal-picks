@@ -160,6 +160,31 @@ public class CoverArtTests
         Assert.Equal(a, pinned);
     }
 
+    [Theory]
+    [InlineData(false, 300, 300)]
+    [InlineData(true, 384, 216)]
+    public void Small_previews_are_drawn_at_a_fraction_of_the_size(bool wide, int w, int h)
+    {
+        var bytes = CoverService.Generate(FakePosters(), "#C8102E", "Christmas", "Suggested", wide, CoverTheme.Snow, scale: 0.3f);
+        using var img = SKBitmap.Decode(bytes);
+        Assert.Equal(w, img.Width);
+        Assert.Equal(h, img.Height);
+    }
+
+    [Fact]
+    public void Posters_decode_only_as_big_as_they_are_drawn()
+    {
+        var poster = FakePosters()[0]; // 400 x 600
+        using (var small = CoverService.DecodeToFit(poster, 90, 100))
+        {
+            Assert.True(small!.Width < 400 && small.Width >= 90 * 0.9f && small.Height >= 100 * 0.9f);
+        }
+
+        using var full = CoverService.DecodeToFit(poster, 1000, 1000);
+        Assert.Equal(400, full!.Width);
+        Assert.Null(CoverService.DecodeToFit(Path.Combine(Path.GetTempPath(), "sp-no-such-poster.jpg"), 10, 10));
+    }
+
     [Fact]
     public void Same_season_gives_the_same_decoration_layout()
     {

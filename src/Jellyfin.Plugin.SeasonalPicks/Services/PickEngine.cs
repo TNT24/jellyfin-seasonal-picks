@@ -525,12 +525,13 @@ public class PickEngine
             return null;
         }
 
-        var text = BuildSearchText(item);
+        // How well the film matches each season that's on or hiding, worked out once (the keyword search is the slow part).
+        var strengths = SeasonStrengths(item, ctx);
 
         // Out of season: a film belongs to the strongest season it strongly (keyword/tag) matches, by boost.
         // If that season is off and hides its films, so is the film. "Christmas Vacation" matches Christmas and
         // Summer ("vacation"); it belongs to Christmas, so it's hidden in July and shown in December.
-        if (OwningSeason(item, text, ctx) is { } owner && ctx.InactiveHidden.Contains(owner))
+        if (OwningSeason(strengths, ctx) is { } owner && ctx.InactiveHidden.Contains(owner))
         {
             return null;
         }
@@ -546,8 +547,7 @@ public class PickEngine
         var matches = new Dictionary<SeasonRule, double>();
         foreach (var s in ctx.Active)
         {
-            var strength = MatchStrength(item, text, s, ctx.Keywords);
-            if (strength > 0)
+            if (strengths.TryGetValue(s, out var strength) && strength > 0)
             {
                 matches[s] = strength;
             }
@@ -928,23 +928,45 @@ public class PickEngine
     }
 
     /// <summary>The highest-boost season (on, or off-and-hiding) this film strongly matches; ties go to a season that's on.</summary>
-    private static SeasonRule? OwningSeason(BaseItem item, string text, PickContext ctx)
+    private static SeasonRule? OwningSeason(IReadOnlyDictionary<SeasonRule, double> strengths, PickContext ctx)
     {
         return ctx.Active.Select(s => (Season: s, On: true))
             .Concat(ctx.InactiveHidden.Select(s => (Season: s, On: false)))
-            .Where(x => MatchStrength(item, text, x.Season, ctx.Keywords) >= StrongMatch)
+            .Where(x => strengths.TryGetValue(x.Season, out var v) && v >= StrongMatch)
             .OrderByDescending(x => x.Season.Boost)
             .ThenByDescending(x => x.On)
             .Select(x => x.Season)
             .FirstOrDefault();
     }
 
-    private static double MatchStrength(BaseItem item, string text, SeasonRule s, IReadOnlyDictionary<SeasonRule, Regex?> keywords)
+    /// <summary>The film's match strength for every season that's on or off-and-hiding (0 = no match).</summary>
+    private static Dictionary<SeasonRule, double> SeasonStrengths(BaseItem item, PickContext ctx)
+    {
+        var result = new Dictionary<SeasonRule, double>();
+        if (ctx.Active.Count == 0 && ctx.InactiveHidden.Count == 0)
+        {
+            return result;
+        }
+
+        var text = BuildSearchText(item);
+        HashSet<string>? keys = null; // only built when some season has an Always/Never list
+        foreach (var s in ctx.Active.Concat(ctx.InactiveHidden))
+        {
+            if (!result.ContainsKey(s))
+            {
+                result[s] = MatchStrength(item, text, s, ctx.Keywords, ref keys);
+            }
+        }
+
+        return result;
+    }
+
+    private static double MatchStrength(BaseItem item, string text, SeasonRule s, IReadOnlyDictionary<SeasonRule, Regex?> keywords, ref HashSet<string>? titleKeys)
     {
         // Chosen by hand, so these come first: never beats every other rule, always beats tags and words.
         if (s.NeverTitles.Length > 0 || s.AlwaysTitles.Length > 0)
         {
-            var keys = TitleKeys(item);
+            var keys = titleKeys ??= TitleKeys(item);
             if (s.NeverTitles.Any(t => keys.Contains(t.Key)))
             {
                 return 0;

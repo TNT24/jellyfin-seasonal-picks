@@ -2,6 +2,12 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.11.2 - 2026-12-01
+- The settings page opens faster. Cover previews are drawn only when you can see them, at a smaller size, a few at a time.
+- Covers are drawn faster: posters are read only as big as they are shown.
+- Picks are worked out faster: each season's words are searched once per film instead of twice.
+- The home screen row waits a minute before trying again if loading picks fails, instead of retrying straight away.
+
 ## 1.11.1 - 2026-12-01
 - The Always and Never lists only search the libraries picks come from: your chosen movie libraries and TV libraries. The Suggested folder's copies are left out.
 

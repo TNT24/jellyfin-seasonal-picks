@@ -280,13 +280,17 @@ public class SeasonalPicksController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Small previews on the settings page show at about 120px, so 300px (or 384 wide) is plenty, even on hi-dpi screens.</summary>
+    private const float SmallPreviewScale = 0.3f;
+
     /// <summary>
     /// Admin: draw a cover design as it stands on the settings page (saved or not), using the admin's own picks as posters.
     /// With useUpload, a finished uploaded cover is returned instead when there is one. Header X-SP-Source says which.
+    /// With small, a 0.3-size picture for the page's small previews.
     /// </summary>
     [HttpPost("Covers/Render")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<ActionResult> RenderCover([FromQuery] bool wide, [FromQuery] bool useUpload)
+    public async Task<ActionResult> RenderCover([FromQuery] bool wide, [FromQuery] bool useUpload, [FromQuery] bool small = false)
     {
         var user = CurrentUser();
         if (user is null)
@@ -330,7 +334,7 @@ public class SeasonalPicksController : ControllerBase
 
             // The scene this week, going by the saved season's dates (a season that isn't saved yet shows its first).
             var week = name is null ? 0 : cfg.Seasons.FirstOrDefault(s => s.CoverKey == req.Key)?.WeekOfSeason(DateTime.Now) ?? 0;
-            var bytes = _covers.Design(ids, req.Key!, name, req.Color ?? cfg.DefaultCoverColor, req.Theme, req.Cover, label, wide, week);
+            var bytes = _covers.Design(ids, req.Key!, name, req.Color ?? cfg.DefaultCoverColor, req.Theme, req.Cover, label, wide, week, small ? SmallPreviewScale : 1f);
             if (bytes is null)
             {
                 return NotFound();

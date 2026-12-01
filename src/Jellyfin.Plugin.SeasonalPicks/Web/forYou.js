@@ -265,9 +265,12 @@
 
     // ---------- home row ----------
     var homeBusy = false;
+    // After a failed fetch, wait a minute before trying again (otherwise every change to the page would retry at once).
+    var homeFailedAt = 0;
 
     function addHomeRow() {
         if (!HOME_ROW || homeBusy || !ApiClient.getCurrentUserId()) return;
+        if (Date.now() - homeFailedAt < 60 * 1000) return;
         var container = document.querySelector('.homeSectionsContainer');
         if (!container || container.querySelector('[data-sp-home]')) return;
         homeBusy = true;
@@ -292,7 +295,7 @@
             placeHomeRow(container, section);
             section.querySelector('.sp-row').scrollLeft = 0;
             updateArrows(section);
-        }, function () { homeBusy = false; });
+        }, function () { homeBusy = false; homeFailedAt = Date.now(); });
     }
 
     // Home rows are .section0, .section1 … in the user's chosen order; they exist (empty) before they load.

@@ -661,7 +661,7 @@
                     list.forEach(function (n, i) {
                         var d = JSON.parse(JSON.stringify(design));
                         d.Cover.Scene = i + 1;
-                        renderCover(d, false, false).then(function (r) {
+                        renderCover(d, false, false, true).then(function (r) {
                             if (seq !== strip._seq) return;
                             var img = strip.querySelectorAll('img')[i];
                             if (img) showImage(img, r.blob);
@@ -758,12 +758,31 @@
             }
 
             // Fetched with the normal auth header (not an api_key in the URL, which newer servers may refuse).
-            function renderCover(design, wide, useUpload) {
-                return ApiClient.fetch({
-                    url: ApiClient.getUrl('SeasonalPicks/Covers/Render', { wide: wide, useUpload: useUpload }),
-                    type: 'POST',
-                    contentType: 'application/json',
-                    data: JSON.stringify(design)
+            // At most a few drawings at once, so other requests (the title search, What's new) aren't stuck behind them.
+            var coverSlots = 3, coverWaiting = [];
+            function nextCover() {
+                while (coverSlots > 0 && coverWaiting.length) {
+                    coverSlots--;
+                    coverWaiting.shift()();
+                }
+            }
+            function queuedCover(start) {
+                return new Promise(function (resolve, reject) {
+                    coverWaiting.push(function () {
+                        start().then(function (v) { coverSlots++; nextCover(); resolve(v); }, function (e) { coverSlots++; nextCover(); reject(e); });
+                    });
+                    nextCover();
+                });
+            }
+            // small: a 0.3-size picture for the small previews and scene thumbnails.
+            function renderCover(design, wide, useUpload, small) {
+                return queuedCover(function () {
+                    return ApiClient.fetch({
+                        url: ApiClient.getUrl('SeasonalPicks/Covers/Render', { wide: wide, useUpload: useUpload, small: !!small }),
+                        type: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(design)
+                    });
                 }).then(function (res) {
                     function header(name) { return res.headers && res.headers.get ? res.headers.get(name) : null; }
                     var info = { source: header('X-SP-Source'), scenes: header('X-SP-Scenes'), scene: parseInt(header('X-SP-Scene'), 10) || 0 };
@@ -777,12 +796,33 @@
             }
 
             // The small previews: what the server would really use (an uploaded finished cover wins).
+            // Drawn only once the card is on screen (its tab open and scrolled into view), and the wide one only once the
+            // card is unfolded, so opening the page doesn't ask the server for dozens of covers nobody is looking at.
+            var coverObserver = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) {
+                    if (!e.isIntersecting) return;
+                    coverObserver.unobserve(e.target);
+                    var card = e.target.closest('.sp-covercard');
+                    card._seen = true;
+                    if (card._pending) { card._pending = false; refreshSmall(card); }
+                });
+            }, { rootMargin: '300px 0px' }) : null;
             function refreshSmall(card) {
+                if (coverObserver && !card._seen) {
+                    if (!card._pending) {
+                        card._pending = true;
+                        coverObserver.observe(card.querySelector('.sp-season-summary') || card.querySelector('.sp-cover') || card);
+                    }
+                    return;
+                }
                 var design = designOf(card);
                 var seq = card._smallSeq = (card._smallSeq || 0) + 1;
                 card.querySelectorAll('.sp-cover img').forEach(function (img) {
                     var wide = img.classList.contains('wide');
-                    renderCover(design, wide, true).then(function (r) {
+                    var body = card.querySelector('.sp-season-body');
+                    if (wide && body && body.hidden) { card._wideStale = true; return; }
+                    if (wide) card._wideStale = false;
+                    renderCover(design, wide, true, true).then(function (r) {
                         if (seq !== card._smallSeq) return;
                         showImage(img, r.blob);
                         if (wide) return;
@@ -985,6 +1025,8 @@
                 card.classList.toggle('sp-open', open);
                 card.querySelector('.sp-season-body').hidden = !open;
                 card.querySelector('.sp-season-toggle').setAttribute('aria-expanded', String(open));
+                // The wide preview is skipped while folded up; draw it now if it's out of date.
+                if (open && card._wideStale) refreshSmall(card);
             }
 
             function readSeason(el) {
