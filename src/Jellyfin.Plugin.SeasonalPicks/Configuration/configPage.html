@@ -905,7 +905,25 @@
                 if (tmdb) return (item.Type === 'Series' ? 'tmdb-tv:' : 'tmdb-movie:') + String(tmdb).trim();
                 return 'id:' + String(item.Id).replace(/-/g, '').toLowerCase();
             }
-            var lookupTimer = null, lookupSeq = 0;
+            var lookupTimer = null, lookupSeq = 0, libFolders = [];
+            function normDir(p) { return String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); }
+            function underMirror(path, mirror) { var p = normDir(path); return !!mirror && (p === mirror || p.indexOf(mirror + '/') === 0); }
+            // Where the lookup searches, the same libraries picks come from (as ticked now, saved or not): the movie
+            // libraries under Libraries and the TV libraries under Editor's Choice, all of each kind when none is ticked.
+            // Never the Suggested mirror folder, whose films are copies.
+            function lookupScopes() {
+                var mirror = normDir($('#MirrorPath').value);
+                function pick(type, attr, itemType) {
+                    var ticked = Array.prototype.map.call(page.querySelectorAll('[' + attr + ']:checked'), function (c) { return c.getAttribute(attr); });
+                    return libFolders.filter(function (f) {
+                        if (f.CollectionType !== type) return false;
+                        if (ticked.length && ticked.indexOf(f.ItemId) < 0) return false;
+                        var locs = f.Locations || [];
+                        return !(locs.length && locs.every(function (l) { return underMirror(l, mirror); }));
+                    }).map(function (f) { return { ParentId: f.ItemId, Type: itemType }; });
+                }
+                return { scopes: pick('movies', 'data-lib', 'Movie').concat(pick('tvshows', 'data-ecshowlib', 'Series')), mirror: mirror };
+            }
             function runLookup(input) {
                 var box = input.parentNode.querySelector('.sp-lookup-results');
                 var term = input.value.trim();
@@ -913,11 +931,27 @@
                 if (term.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
                 var seq = ++lookupSeq;
                 lookupTimer = setTimeout(function () {
-                    ApiClient.getItems(ApiClient.getCurrentUserId(), {
-                        searchTerm: term, IncludeItemTypes: 'Movie,Series', Recursive: true, Limit: 10, Fields: 'ProviderIds,ProductionYear'
-                    }).then(function (r) {
+                    var where = lookupScopes();
+                    Promise.all(where.scopes.map(function (s) {
+                        return ApiClient.getItems(ApiClient.getCurrentUserId(), {
+                            searchTerm: term, ParentId: s.ParentId, IncludeItemTypes: s.Type, Recursive: true, Limit: 10, Fields: 'ProviderIds,ProductionYear,Path'
+                        });
+                    })).then(function (rs) {
                         if (seq !== lookupSeq) return;
-                        var items = (r && r.Items) || [];
+                        var seen = {}, low = term.toLowerCase();
+                        var items = rs.reduce(function (all, r) { return all.concat((r && r.Items) || []); }, []).filter(function (it) {
+                            if (underMirror(it.Path, where.mirror)) return false;
+                            var k = titleKeyOf(it);
+                            if (seen[k]) return false;
+                            seen[k] = true;
+                            return true;
+                        });
+                        // Titles starting with what was typed first, then A to Z.
+                        items.sort(function (a, b) {
+                            var sa = (a.Name || '').toLowerCase().indexOf(low) === 0 ? 0 : 1, sb = (b.Name || '').toLowerCase().indexOf(low) === 0 ? 0 : 1;
+                            return sa - sb || (a.Name || '').localeCompare(b.Name || '');
+                        });
+                        items = items.slice(0, 12);
                         box.innerHTML = items.length ? items.map(function (it) {
                             var t = { Key: titleKeyOf(it), Name: it.Name, Year: it.ProductionYear || null };
                             return '<button type="button" data-pick-title data-key="' + esc(t.Key) + '" data-name="' + esc(t.Name) + '" data-year="' + esc(t.Year || '') + '">' +
@@ -1104,6 +1138,7 @@
                 ]).then(function (r) {
                     config = r[0];
                     var users = r[1], folders = r[2];
+                    libFolders = folders || [];
 
                     ['PickCount', 'SeasonalPercent', 'RecentlyWatchedDays', 'RediscoverAfterDays', 'RediscoverPercent', 'MinCommunityRating', 'NewReleasePercent', 'NewReleaseDays', 'MaxPerGenrePercent', 'PlaylistName', 'SeasonPlaylistName', 'SeasonPlaylistCount', 'MirrorPath', 'DiscordWebhookUrl', 'DiscordPicksCount', 'PublicServerUrl', 'EditorsChoiceName', 'EditorsChoiceCount', 'EditorsChoiceSeasonalPercent', 'EditorsChoiceNewPercent', 'EditorsChoiceShowPercent', 'EditorsChoiceKeepDays'].forEach(function (k) {
                         $('#' + k).value = config[k] == null ? '' : config[k];

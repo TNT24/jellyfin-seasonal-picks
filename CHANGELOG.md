@@ -2,6 +2,9 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.11.1 - 2026-12-01
+- The Always and Never lists only search the libraries picks come from: your chosen movie libraries and TV libraries. The Suggested folder's copies are left out.
+
 ## 1.11.0 - 2026-12-01
 - New: each season has an "Always count" and a "Never count" list. Search your films and shows to add one. A title on the Always list is a strong match for that season whatever its tags or description say, such as Die Hard for Christmas. A title on the Never list is never a seasonal pick for it, and isn't hidden when the season is off.
 - Titles are remembered by their IMDb or TMDb ID, so they still match after a rescan or on another copy of the same film.
