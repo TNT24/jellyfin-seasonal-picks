@@ -9,6 +9,22 @@
         "imageUrl":  "https://raw.githubusercontent.com/TNT24/jellyfin-seasonal-picks/main/docs/logo.png",
         "versions":  [
                          {
+                             "version":  "1.11.2.12",
+                             "changelog":  "The settings page opens faster. Cover previews are drawn only when you can see them, at a smaller size, a few at a time. Covers are drawn faster: posters are read only as big as they are shown. Picks are worked out faster: each season\u0027s words are searched once per film instead of twice. The home screen row waits a minute before trying again if loading picks fails, instead of retrying straight away.",
+                             "targetAbi":  "12.1.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.11.2/SeasonalPicks_1.11.2.12.zip",
+                             "checksum":  "0acbcb2680c414f2ff909f821b0c8c85",
+                             "timestamp":  "2026-12-01T23:28:51.9394959Z"
+                         },
+                         {
+                             "version":  "1.11.2.11",
+                             "changelog":  "The settings page opens faster. Cover previews are drawn only when you can see them, at a smaller size, a few at a time. Covers are drawn faster: posters are read only as big as they are shown. Picks are worked out faster: each season\u0027s words are searched once per film instead of twice. The home screen row waits a minute before trying again if loading picks fails, instead of retrying straight away.",
+                             "targetAbi":  "10.11.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.11.2/SeasonalPicks_1.11.2.11.zip",
+                             "checksum":  "f99680accedd57cccca423d48f9e43e4",
+                             "timestamp":  "2026-12-01T23:28:51.9394959Z"
+                         },
+                         {
                              "version":  "1.11.1.12",
                              "changelog":  "The Always and Never lists only search the libraries picks come from: your chosen movie libraries and TV libraries. The Suggested folder\u0027s copies are left out.",
                              "targetAbi":  "12.1.0.0",
