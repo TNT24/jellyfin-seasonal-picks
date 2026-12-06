@@ -9,6 +9,22 @@
         "imageUrl":  "https://raw.githubusercontent.com/TNT24/jellyfin-seasonal-picks/main/docs/logo.png",
         "versions":  [
                          {
+                             "version":  "1.12.0.12",
+                             "changelog":  "New: a \"Recently added\" share in Editor\u0027s Choice for titles added to your library lately that nobody has watched, labelled \"Recently added\". Set its share and how many days count as recent on the Editor\u0027s Choice tab. New: \"Reset shares to recommended\" button on the Editor\u0027s Choice tab: in-season 35%, new releases 40%, recently added 40%, shows 30%. While a season is on, Editor\u0027s Choice starts with one of its seasonal titles (a different one each time), so a banner opens on it. Editor\u0027s Choice rotates more: a new list avoids titles from the last four lists, not just the last one, so the same favourites don\u0027t keep coming back.",
+                             "targetAbi":  "12.1.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.12.0/SeasonalPicks_1.12.0.12.zip",
+                             "checksum":  "8b79a3061fdff8db5ff69ad3f8ab414f",
+                             "timestamp":  "2026-12-06T00:07:43.7782319Z"
+                         },
+                         {
+                             "version":  "1.12.0.11",
+                             "changelog":  "New: a \"Recently added\" share in Editor\u0027s Choice for titles added to your library lately that nobody has watched, labelled \"Recently added\". Set its share and how many days count as recent on the Editor\u0027s Choice tab. New: \"Reset shares to recommended\" button on the Editor\u0027s Choice tab: in-season 35%, new releases 40%, recently added 40%, shows 30%. While a season is on, Editor\u0027s Choice starts with one of its seasonal titles (a different one each time), so a banner opens on it. Editor\u0027s Choice rotates more: a new list avoids titles from the last four lists, not just the last one, so the same favourites don\u0027t keep coming back.",
+                             "targetAbi":  "10.11.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.12.0/SeasonalPicks_1.12.0.11.zip",
+                             "checksum":  "f1c50a0af800df91f5fa6fedb5b7eab0",
+                             "timestamp":  "2026-12-06T00:07:43.7782319Z"
+                         },
+                         {
                              "version":  "1.11.2.12",
                              "changelog":  "The settings page opens faster. Cover previews are drawn only when you can see them, at a smaller size, a few at a time. Covers are drawn faster: posters are read only as big as they are shown. Picks are worked out faster: each season\u0027s words are searched once per film instead of twice. The home screen row waits a minute before trying again if loading picks fails, instead of retrying straight away.",
                              "targetAbi":  "12.1.0.0",
