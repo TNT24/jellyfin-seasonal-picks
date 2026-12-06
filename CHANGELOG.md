@@ -2,6 +2,12 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.12.0 - 2026-12-06
+- New: a "Recently added" share in Editor's Choice for titles added to your library lately that nobody has watched, labelled "Recently added". Set its share and how many days count as recent on the Editor's Choice tab.
+- New: "Reset shares to recommended" button on the Editor's Choice tab: in-season 35%, new releases 40%, recently added 40%, shows 30%.
+- While a season is on, Editor's Choice starts with one of its seasonal titles (a different one each time), so a banner opens on it.
+- Editor's Choice rotates more: a new list avoids titles from the last four lists, not just the last one, so the same favourites don't keep coming back.
+
 ## 1.11.2 - 2026-12-01
 - The settings page opens faster. Cover previews are drawn only when you can see them, at a smaller size, a few at a time.
 - Covers are drawn faster: posters are read only as big as they are shown.

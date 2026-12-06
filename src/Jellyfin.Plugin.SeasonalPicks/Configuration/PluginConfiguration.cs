@@ -115,7 +115,13 @@ public class PluginConfiguration : BasePluginConfiguration
     public int EditorsChoiceSeasonalPercent { get; set; } = 35;
 
     /// <summary>Share of the rest for new releases; what's left is older titles nobody has watched.</summary>
-    public int EditorsChoiceNewPercent { get; set; } = 50;
+    public int EditorsChoiceNewPercent { get; set; } = 40;
+
+    /// <summary>Share of what's left after new releases for titles added to the library lately ("Recently added").</summary>
+    public int EditorsChoiceRecentPercent { get; set; } = 40;
+
+    /// <summary>A title added to the library within this many days counts as recently added. 0 = off.</summary>
+    public int RecentlyAddedDays { get; set; } = 30;
 
     /// <summary>Count a show watched before as new when it has a new season nobody has started ("New season").</summary>
     public bool EditorsChoiceNewSeasons { get; set; } = true;

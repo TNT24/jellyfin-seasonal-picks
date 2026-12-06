@@ -102,7 +102,7 @@ public class EditorsChoiceTests
     [Fact]
     public void December_mix_has_the_season_new_releases_older_titles_and_shows()
     {
-        var cfg = Cfg();
+        var cfg = Cfg(c => c.EditorsChoiceNewPercent = 50);
         var items = new List<(BaseItem, WatchInfo)>();
         for (var i = 0; i < 10; i++)
         {
@@ -129,6 +129,139 @@ public class EditorsChoiceTests
             Assert.DoesNotContain(chosen, c => c.Item.Name.StartsWith("Seen", StringComparison.Ordinal));
             Assert.Equal(picks.Count, picks.Select(p => p.ItemId).Distinct().Count());
         }
+    }
+
+    [Fact]
+    public void While_a_season_is_on_a_seasonal_pick_leads_and_not_always_the_same_one()
+    {
+        var cfg = Cfg();
+        var items = new List<(BaseItem, WatchInfo)>();
+        for (var i = 0; i < 10; i++)
+        {
+            items.Add((Film("Christmas film " + i, "A Christmas story."), default));
+            items.Add((Film("Old film " + i), default));
+        }
+
+        var candidates = Candidates(cfg, December, items);
+        var leads = new HashSet<Guid>();
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var picks = PickEngine.SelectEditorsChoice(candidates, cfg, true, new Random(seed));
+            Assert.Equal(PickKind.Seasonal, picks[0].Kind);
+            leads.Add(picks[0].ItemId);
+        }
+
+        Assert.True(leads.Count > 3, $"only {leads.Count} different first titles");
+    }
+
+    [Fact]
+    public void Recently_added_titles_get_their_share_and_label()
+    {
+        var cfg = Cfg(c => { c.EditorsChoiceCount = 10; c.EditorsChoiceNewPercent = 0; c.EditorsChoiceRecentPercent = 40; c.EditorsChoiceIncludeShows = false; });
+        var items = new List<(BaseItem, WatchInfo)>();
+        for (var i = 0; i < 10; i++)
+        {
+            var added = Film("Added film " + i);
+            added.DateCreated = July.AddDays(-5 - i);
+            items.Add((added, default));
+            items.Add((Film("Old film " + i), default));
+        }
+
+        var candidates = Candidates(cfg, July, items);
+        for (var seed = 0; seed < 10; seed++)
+        {
+            var picks = PickEngine.SelectEditorsChoice(candidates, cfg, false, new Random(seed));
+            var recent = picks.Where(p => p.Kind == PickKind.RecentlyAdded).ToList();
+            Assert.Equal(4, recent.Count); // 40% of 10
+            Assert.All(recent, p => Assert.Equal("Recently added", p.Reason));
+        }
+
+        // Off: nothing counts as recently added.
+        var off = Cfg(c => { c.EditorsChoiceCount = 10; c.RecentlyAddedDays = 0; c.EditorsChoiceIncludeShows = false; });
+        Assert.DoesNotContain(PickEngine.SelectEditorsChoice(Candidates(off, July, items), off, false, new Random(1)), p => p.Kind == PickKind.RecentlyAdded);
+    }
+
+    [Fact]
+    public void A_watched_recently_added_title_is_swapped_for_another_recently_added_one()
+    {
+        var cfg = Cfg(c => c.EditorsChoiceIncludeShows = false);
+        var added = Film("Added");
+        added.DateCreated = July.AddDays(-3);
+        var other = Film("Other added");
+        other.DateCreated = July.AddDays(-4);
+        var old = Film("Old");
+        var candidates = Candidates(cfg, July, new (BaseItem, WatchInfo)[] { (added, default), (other, default), (old, default) });
+
+        var replacement = PickEngine.PickReplacement(candidates, PickKind.RecentlyAdded, new HashSet<string> { PickEngine.MovieKey(added) }, new Random(1));
+        Assert.NotNull(replacement);
+        Assert.Equal(other.Id, replacement!.ItemId);
+        Assert.Equal(PickKind.RecentlyAdded, replacement.Kind);
+    }
+
+    [Fact]
+    public void Seasonal_first_moves_a_seasonal_pick_to_the_front_and_keeps_the_rest_in_order()
+    {
+        var a = new PickEntry { ItemId = Guid.NewGuid(), Kind = PickKind.Unwatched };
+        var b = new PickEntry { ItemId = Guid.NewGuid(), Kind = PickKind.NewRelease };
+        var c = new PickEntry { ItemId = Guid.NewGuid(), Kind = PickKind.Seasonal };
+        var result = PickEngine.SeasonalFirst(new List<PickEntry> { a, b, c }, new Random(1));
+        Assert.Equal(new[] { c, a, b }, result);
+
+        var none = new List<PickEntry> { a, b };
+        Assert.Equal(new[] { a, b }, PickEngine.SeasonalFirst(none, new Random(1)));
+    }
+
+    [Fact]
+    public void Titles_from_recent_lists_rarely_come_back_at_a_redraw()
+    {
+        var cfg = Cfg(c => c.EditorsChoiceCount = 10);
+        var items = Enumerable.Range(0, 40).Select(i => ((BaseItem)Film("Film " + i), default(WatchInfo))).ToList();
+        var recent = items.Take(20).Select(x => PickEngine.MovieKey(x.Item1)).ToHashSet();
+        var ctx = PickContext.Create(cfg, July, July, previousKeys: recent, previousWeight: 0.1);
+        var candidates = PickEngine.EditorsChoiceCandidates(items.Select(x => PickEngine.Evaluate(x.Item1, x.Item2, ctx)).OfType<Candidate>());
+
+        var repeats = 0;
+        for (var seed = 0; seed < 50; seed++)
+        {
+            var picks = PickEngine.SelectEditorsChoice(candidates, cfg, false, new Random(seed));
+            repeats += picks.Count(p => recent.Contains(PickEngine.MovieKey(items.First(x => x.Item1.Id == p.ItemId).Item1)));
+        }
+
+        // 20 fresh titles at full weight vs 20 recent ones at a tenth: well under a fifth of the picks are repeats.
+        Assert.True(repeats < 50 * 10 / 5, $"{repeats} repeats in 500 picks");
+    }
+
+    [Fact]
+    public void A_redraw_remembers_the_last_few_lists_newest_first()
+    {
+        var state = new EditorsChoiceState { PreviousIds = new List<Guid> { Guid.NewGuid() } };
+        var lists = new List<List<Guid>>();
+        for (var i = 0; i < 5; i++)
+        {
+            var ids = new List<Guid> { Guid.NewGuid(), Guid.NewGuid() };
+            lists.Add(ids);
+            state.Picks = ids.Select(id => new PickEntry { ItemId = id }).ToList();
+            state.Remember(4);
+        }
+
+        Assert.Equal(4, state.History.Count);
+        Assert.Equal(lists[4], state.History[0]);
+        Assert.Equal(lists[1], state.History[3]);
+        Assert.Equal(state.History[0], state.PreviousIds);
+        Assert.Equal(8, state.Recent().Count());
+    }
+
+    [Fact]
+    public void An_older_state_file_seeds_the_history_from_its_previous_list()
+    {
+        var old = new List<Guid> { Guid.NewGuid() };
+        var state = new EditorsChoiceState { PreviousIds = old };
+        Assert.Equal(old, state.Recent());
+
+        state.Picks = new List<PickEntry> { new() { ItemId = Guid.NewGuid() } };
+        state.Remember(4);
+        Assert.Equal(2, state.History.Count);
+        Assert.Equal(old, state.History[1]);
     }
 
     [Fact]
@@ -303,6 +436,6 @@ public class EditorsChoiceTests
         Assert.True(dto.IsShow);
         Assert.Equal(show.Id.ToString("N"), dto.Id);
         Assert.Equal("New season: Season 3 (2026)", dto.Reason);
-        Assert.Equal(new[] { "Seasonal", "Unwatched", "Rediscover", "NewRelease", "NewSeason" }, Enum.GetNames<PickKind>());
+        Assert.Equal(new[] { "Seasonal", "Unwatched", "Rediscover", "NewRelease", "NewSeason", "RecentlyAdded" }, Enum.GetNames<PickKind>());
     }
 }

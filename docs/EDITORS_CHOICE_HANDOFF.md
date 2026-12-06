@@ -86,7 +86,7 @@ What that means for a reader (checked against the Jellyfin 12.1 server source):
 - **The collection itself** is the source of truth: find the `BoxSet` with the tag above, then read its linked children.
 - **Seasonal Picks' own state file** is `<Seasonal Picks data folder>/editors-choice.json`:
   `CollectionId`, `GeneratedAt`, `ActiveSeasons`, `PreviousIds`, and `Picks: [{ ItemId, Kind, Reason }]`.
-  `Kind` is written as a **number**: 0 Seasonal, 1 Unwatched, 2 Rediscover (not used here), 3 NewRelease, 4 NewSeason.
+  `Kind` is written as a **number**: 0 Seasonal, 1 Unwatched, 2 Rediscover (not used here), 3 NewRelease, 4 NewSeason, 5 RecentlyAdded.
   This is internal. Prefer the API proposed below over reading the file.
 - The Seasonal Picks plugin id is `6e3ba9d2-8036-4708-9ce7-35413b443d8f`.
 
@@ -129,7 +129,7 @@ The new banner is **Seasonal Picks Banner** (`C:\Users\Mark\Projects\jellyfin-ed
      "activeSeasons": ["Christmas"],
      "items": [
        { "id": "…", "name": "…", "year": 2026, "isShow": true,
-         "kind": "NewSeason",                // Seasonal | Unwatched | NewRelease | NewSeason
+         "kind": "NewSeason",                // Seasonal | Unwatched | NewRelease | NewSeason | RecentlyAdded
          "reason": "New season: Season 3 (2026)" }
      ]
    }

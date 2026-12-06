@@ -18,7 +18,10 @@ public enum PickKind
     NewRelease,
 
     /// <summary>Editor's Choice: a new season of a show watched before.</summary>
-    NewSeason
+    NewSeason,
+
+    /// <summary>Editor's Choice: added to the library lately, nobody has watched it.</summary>
+    RecentlyAdded
 }
 
 public class PickEntry

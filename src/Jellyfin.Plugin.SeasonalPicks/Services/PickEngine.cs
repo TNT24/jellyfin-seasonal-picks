@@ -40,6 +40,9 @@ public sealed class Candidate
     /// <summary>A show watched before, with a new season nobody has started.</summary>
     public bool IsNewSeason { get; init; }
 
+    /// <summary>Unwatched, not new, and added to the library within RecentlyAddedDays.</summary>
+    public bool IsRecentlyAdded { get; init; }
+
     /// <summary>First listed genre, used for the per-genre cap.</summary>
     public string? Genre { get; init; }
 
@@ -95,6 +98,9 @@ public sealed class PickContext
     /// <summary>Films picked last time, down-weighted so the list rotates.</summary>
     public IReadOnlySet<string> PreviousKeys { get; init; } = new HashSet<string>();
 
+    /// <summary>What a recently picked film's weight is multiplied by.</summary>
+    public double PreviousWeight { get; init; } = 0.25;
+
     public IReadOnlyDictionary<string, SeriesPosition> Series { get; init; } = new Dictionary<string, SeriesPosition>();
 
     public DateTime RecentCutoff => Now.AddDays(-Math.Max(0, Config.RecentlyWatchedDays));
@@ -102,7 +108,7 @@ public sealed class PickContext
     public DateTime RediscoverCutoff => Now.AddDays(-Math.Max(Config.RediscoverAfterDays, Config.RecentlyWatchedDays));
 
     /// <param name="localNow">The server's local date, which decides which seasons are on.</param>
-    public static PickContext Create(PluginConfiguration cfg, DateTime now, DateTime localNow, IReadOnlySet<string>? excludedKeys = null, IReadOnlySet<string>? previousKeys = null, IReadOnlyDictionary<string, SeriesPosition>? series = null)
+    public static PickContext Create(PluginConfiguration cfg, DateTime now, DateTime localNow, IReadOnlySet<string>? excludedKeys = null, IReadOnlySet<string>? previousKeys = null, IReadOnlyDictionary<string, SeriesPosition>? series = null, double previousWeight = 0.25)
     {
         var active = PickEngine.ActiveSeasons(cfg, localNow);
         var inactiveHidden = cfg.Seasons.Where(s => s.Enabled && s.HideOutOfSeason && !active.Contains(s)).ToList();
@@ -115,6 +121,7 @@ public sealed class PickContext
             Keywords = PickEngine.KeywordPatterns(active.Concat(inactiveHidden)),
             ExcludedKeys = excludedKeys ?? new HashSet<string>(),
             PreviousKeys = previousKeys ?? new HashSet<string>(),
+            PreviousWeight = previousWeight,
             Series = series ?? new Dictionary<string, SeriesPosition>()
         };
     }
@@ -559,6 +566,7 @@ public class PickEngine
         double weight = item.CommunityRating is float cr ? 0.5 + (cr / 10.0) : 1.0;
         string reason;
         var isNewRelease = false;
+        var isRecentlyAdded = false;
 
         if (isNewSeason)
         {
@@ -582,9 +590,10 @@ public class PickEngine
                 weight *= 1.3;
                 reason = "New release" + (item.ProductionYear is int ry ? $" ({ry})" : string.Empty);
             }
-            else if (item.DateCreated > ctx.Now.AddDays(-30))
+            else if (cfg.RecentlyAddedDays > 0 && item.DateCreated > ctx.Now.AddDays(-cfg.RecentlyAddedDays))
             {
                 weight *= 1.5;
+                isRecentlyAdded = true;
                 reason = "Recently added";
             }
             else if (item.CommunityRating >= 7.5f)
@@ -620,7 +629,7 @@ public class PickEngine
 
         if (ctx.PreviousKeys.Contains(key))
         {
-            weight *= 0.25;
+            weight *= ctx.PreviousWeight;
         }
 
         return new Candidate
@@ -634,6 +643,7 @@ public class PickEngine
             SeasonMatches = matches,
             IsNewRelease = isNewRelease,
             IsNewSeason = isNewSeason,
+            IsRecentlyAdded = isRecentlyAdded,
             Genre = item.Genres.FirstOrDefault(g => !string.IsNullOrWhiteSpace(g)),
             Reason = reason
         };
@@ -718,6 +728,16 @@ public class PickEngine
 
         var newQuota = (int)Math.Round((count - picker.Picks.Count) * Math.Clamp(cfg.EditorsChoiceNewPercent, 0, 100) / 100.0, MidpointRounding.AwayFromZero);
         TakeMixed(candidates.Where(c => c.IsNewRelease), newQuota, General, false, true);
+
+        // Then titles added to the library lately, labelled as such.
+        var recentQuota = (int)Math.Round((count - picker.Picks.Count) * Math.Clamp(cfg.EditorsChoiceRecentPercent, 0, 100) / 100.0, MidpointRounding.AwayFromZero);
+        var recentStart = picker.Picks.Count;
+        TakeMixed(candidates.Where(c => c.IsRecentlyAdded), recentQuota, General, false, true);
+        for (var i = recentStart; i < picker.Picks.Count; i++)
+        {
+            AsRecentlyAdded(picker.Picks[i]);
+        }
+
         TakeMixed(candidates.Where(c => c.Pool == PickKind.Unwatched && !c.IsNewRelease), count - picker.Picks.Count, General, false, true);
 
         // Short on something (small library, most things watched): any unwatched title, then anything left, then past the genre cap.
@@ -725,7 +745,30 @@ public class PickEngine
         TakeMixed(candidates, count - picker.Picks.Count, General, false, true);
         TakeMixed(candidates, count - picker.Picks.Count, General, false, false);
 
-        return picker.Picks.OrderBy(_ => rng.Next()).ToList();
+        return SeasonalFirst(picker.Picks.OrderBy(_ => rng.Next()).ToList(), rng);
+    }
+
+    /// <summary>
+    /// While a season is on, the list leads with one of its seasonal picks (chosen at random, so it isn't the same one
+    /// every time); the rest keep their order. A list already led by a seasonal pick, or without any, is left as it is.
+    /// </summary>
+    public static List<PickEntry> SeasonalFirst(List<PickEntry> picks, Random rng)
+    {
+        if (picks.Count == 0 || picks[0].Kind == PickKind.Seasonal)
+        {
+            return picks;
+        }
+
+        var seasonal = picks.Where(p => p.Kind == PickKind.Seasonal).ToList();
+        if (seasonal.Count == 0)
+        {
+            return picks;
+        }
+
+        var lead = seasonal[rng.Next(seasonal.Count)];
+        picks.Remove(lead);
+        picks.Insert(0, lead);
+        return picks;
     }
 
     /// <summary>
@@ -741,7 +784,8 @@ public class PickEngine
         // Still fits: still a candidate, and a seasonal pick still matches the season (its season words may have
         // changed since it was picked, so it would otherwise keep its "Christmas pick" label all week).
         bool Fits((PickEntry Entry, string Key) x) => byKey.TryGetValue(x.Key, out var c)
-            && (x.Entry.Kind != PickKind.Seasonal || c.Season is not null);
+            && (x.Entry.Kind != PickKind.Seasonal || c.Season is not null)
+            && (x.Entry.Kind != PickKind.RecentlyAdded || c.IsRecentlyAdded);
         var kept = current.Where(Fits).Take(count).ToList();
         var result = kept.Select(x => x.Entry).ToList();
         var taken = kept.Select(x => x.Key).ToHashSet();
@@ -774,7 +818,7 @@ public class PickEngine
         {
         }
 
-        return result;
+        return SeasonalFirst(result, rng);
     }
 
     /// <summary>
@@ -870,6 +914,7 @@ public class PickEngine
             PickKind.Seasonal => pool.Where(c => c.Season is not null).ToList(),
             PickKind.NewRelease => pool.Where(c => c.IsNewRelease).ToList(),
             PickKind.NewSeason => pool.Where(c => c.IsNewSeason).ToList(),
+            PickKind.RecentlyAdded => pool.Where(c => c.IsRecentlyAdded).ToList(),
             _ => pool.Where(c => c.Pool == kind).ToList()
         };
 
@@ -880,7 +925,21 @@ public class PickEngine
 
         var seasonal = kind == PickKind.Seasonal && sameKind.Count > 0;
         var c = Ordered(sameKind.Count > 0 ? sameKind : pool, x => seasonal ? x.Weight * x.SeasonStrength * x.Season!.Boost : x.Weight, rng).FirstOrDefault();
-        return c is null ? null : ToEntry(c, seasonal ? c.Season : null);
+        if (c is null)
+        {
+            return null;
+        }
+
+        var entry = ToEntry(c, seasonal ? c.Season : null);
+        return kind == PickKind.RecentlyAdded && c.IsRecentlyAdded ? AsRecentlyAdded(entry) : entry;
+    }
+
+    /// <summary>Editor's Choice only: the personal picks keep these as "Not watched yet" with a "Recently added" reason.</summary>
+    private static PickEntry AsRecentlyAdded(PickEntry entry)
+    {
+        entry.Kind = PickKind.RecentlyAdded;
+        entry.Reason = "Recently added";
+        return entry;
     }
 
     private static PickEntry ToEntry(Candidate c, SeasonRule? asSeason) => new()

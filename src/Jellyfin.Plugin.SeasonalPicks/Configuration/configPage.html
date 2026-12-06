@@ -383,11 +383,22 @@
                             </div>
                             <div class="inputContainer">
                                 <input is="emby-input" type="number" id="EditorsChoiceNewPercent" min="0" max="100" label="New releases share of the rest (%)">
-                                <div class="fieldDescription">The rest are older titles nobody has watched. "Counts as new for" on the Picks tab decides what's new.</div>
+                                <div class="fieldDescription">"Counts as new for" on the Picks tab decides what's new.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="EditorsChoiceRecentPercent" min="0" max="100" label="Recently added share of the rest (%)">
+                                <div class="fieldDescription">Titles added to your library lately that nobody has watched, labelled "Recently added". The rest are older titles nobody has watched.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <input is="emby-input" type="number" id="RecentlyAddedDays" min="0" max="365" label="Counts as recently added for (days after adding, 0 = off)">
                             </div>
                             <div class="inputContainer">
                                 <input is="emby-input" type="number" id="EditorsChoiceShowPercent" min="0" max="100" label="Shows share (%)">
                                 <div class="fieldDescription">Of each part of the list, when there are enough shows. The rest are films.</div>
+                            </div>
+                            <div class="inputContainer">
+                                <button is="emby-button" type="button" id="EditorsChoiceResetShares" class="raised button-alt"><span>Reset shares to recommended</span></button>
+                                <div class="fieldDescription">In-season 35%, new releases 40%, recently added 40%, shows 30%, recently added for 30 days. For a list of 20 in December: about 7 Christmas titles, 5 new releases, 3 recently added and 5 older titles, 6 of them shows. Save to keep them.</div>
                             </div>
                             <div class="inputContainer">
                                 <input is="emby-input" type="number" id="EditorsChoiceKeepDays" min="0" max="90" label="Keep the same titles for (days, 0 = new every day)">
@@ -1182,7 +1193,7 @@
                     var users = r[1], folders = r[2];
                     libFolders = folders || [];
 
-                    ['PickCount', 'SeasonalPercent', 'RecentlyWatchedDays', 'RediscoverAfterDays', 'RediscoverPercent', 'MinCommunityRating', 'NewReleasePercent', 'NewReleaseDays', 'MaxPerGenrePercent', 'PlaylistName', 'SeasonPlaylistName', 'SeasonPlaylistCount', 'MirrorPath', 'DiscordWebhookUrl', 'DiscordPicksCount', 'PublicServerUrl', 'EditorsChoiceName', 'EditorsChoiceCount', 'EditorsChoiceSeasonalPercent', 'EditorsChoiceNewPercent', 'EditorsChoiceShowPercent', 'EditorsChoiceKeepDays'].forEach(function (k) {
+                    ['PickCount', 'SeasonalPercent', 'RecentlyWatchedDays', 'RediscoverAfterDays', 'RediscoverPercent', 'MinCommunityRating', 'NewReleasePercent', 'NewReleaseDays', 'MaxPerGenrePercent', 'PlaylistName', 'SeasonPlaylistName', 'SeasonPlaylistCount', 'MirrorPath', 'DiscordWebhookUrl', 'DiscordPicksCount', 'PublicServerUrl', 'EditorsChoiceName', 'EditorsChoiceCount', 'EditorsChoiceSeasonalPercent', 'EditorsChoiceNewPercent', 'EditorsChoiceRecentPercent', 'RecentlyAddedDays', 'EditorsChoiceShowPercent', 'EditorsChoiceKeepDays'].forEach(function (k) {
                         $('#' + k).value = config[k] == null ? '' : config[k];
                     });
                     CHECKS.forEach(function (k) {
@@ -1348,7 +1359,9 @@
                 config.EditorsChoiceName = $('#EditorsChoiceName').value.trim() || "Editor's Choice";
                 config.EditorsChoiceCount = Math.max(1, Math.round(num('EditorsChoiceCount', 20)));
                 config.EditorsChoiceSeasonalPercent = Math.round(num('EditorsChoiceSeasonalPercent', 35));
-                config.EditorsChoiceNewPercent = Math.round(num('EditorsChoiceNewPercent', 50));
+                config.EditorsChoiceNewPercent = Math.round(num('EditorsChoiceNewPercent', 40));
+                config.EditorsChoiceRecentPercent = Math.round(num('EditorsChoiceRecentPercent', 40));
+                config.RecentlyAddedDays = Math.max(0, Math.round(num('RecentlyAddedDays', 30)));
                 config.EditorsChoiceShowPercent = Math.round(num('EditorsChoiceShowPercent', 30));
                 config.EditorsChoiceKeepDays = Math.max(0, Math.round(num('EditorsChoiceKeepDays', 7)));
                 config.EditorsChoiceUserIds = Array.prototype.map.call(page.querySelectorAll('[data-ecuser]:checked'), function (c) { return c.getAttribute('data-ecuser'); });
@@ -1404,6 +1417,17 @@
                 return false;
             });
             $('#spSaveRefresh').addEventListener('click', function () { save(true); });
+
+            // The recommended Editor's Choice shares; nothing is saved until Save.
+            $('#EditorsChoiceResetShares').addEventListener('click', function () {
+                var shares = { EditorsChoiceSeasonalPercent: 35, EditorsChoiceNewPercent: 40, EditorsChoiceRecentPercent: 40, EditorsChoiceShowPercent: 30, RecentlyAddedDays: 30 };
+                Object.keys(shares).forEach(function (k) {
+                    var input = $('#' + k);
+                    input.value = shares[k];
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+                Dashboard.alert('Shares reset to the recommended values. Save to keep them.');
+            });
 
             // ---------- Discord ----------
             function updateDiscordStatus(text) {

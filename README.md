@@ -132,7 +132,7 @@ Turned on in the settings' own *Editor's Choice* tab. One collection for the who
 - **Locked:** the collection is created locked, so metadata refreshes don't replace its name or artwork, and Franchise Collections' "Sync and override" leaves it alone.
 - **Turning it off** deletes the collection and removes the blocked tag again. Untick it in Editor's Choice first.
 
-**For banner plugins:** `GET /SeasonalPicks/EditorsChoice` (any signed-in user; 404 while the collection is off) returns `{ collectionId, name, generatedAt, activeSeasons, items: [{ id, name, year, isShow, kind, reason }] }`. It lists only the titles the caller may see, in the collection's order. `kind` is `Seasonal`, `Unwatched`, `NewRelease` or `NewSeason`.
+**For banner plugins:** `GET /SeasonalPicks/EditorsChoice` (any signed-in user; 404 while the collection is off) returns `{ collectionId, name, generatedAt, activeSeasons, items: [{ id, name, year, isShow, kind, reason }] }`. It lists only the titles the caller may see, in the collection's order. `kind` is `Seasonal`, `Unwatched`, `NewRelease`, `NewSeason` or `RecentlyAdded`. While a season is on, the list starts with a seasonal title.
 
 An administrator who has *Group movies into collections* turned on sees the collection's films grouped into it in Movies, as with any collection. Users it's hidden from aren't affected. If Editor's Choice is set to hide played items, an in-season rewatch is skipped for viewers who've seen it.
 

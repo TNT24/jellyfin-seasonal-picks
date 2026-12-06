@@ -33,8 +33,32 @@ public class EditorsChoiceState
 
     public List<PickEntry> Picks { get; set; } = new();
 
-    /// <summary>Last refresh's titles, down-weighted so the collection rotates.</summary>
+    /// <summary>The list before the current one (older installs only remembered this one).</summary>
     public List<Guid> PreviousIds { get; set; } = new();
+
+    /// <summary>The last few lists before the current one, newest first, down-weighted so the collection rotates.</summary>
+    public List<List<Guid>> History { get; set; } = new();
+
+    /// <summary>Titles from every remembered earlier list.</summary>
+    public IEnumerable<Guid> Recent()
+        => History.Count > 0 ? History.SelectMany(l => l) : PreviousIds;
+
+    /// <summary>A redraw: the current list joins the history, keeping the newest <paramref name="keep"/> lists.</summary>
+    public void Remember(int keep)
+    {
+        if (History.Count == 0 && PreviousIds.Count > 0)
+        {
+            History.Add(PreviousIds.ToList());
+        }
+
+        History.Insert(0, Picks.Select(p => p.ItemId).ToList());
+        if (History.Count > keep)
+        {
+            History.RemoveRange(keep, History.Count - keep);
+        }
+
+        PreviousIds = History[0];
+    }
 }
 
 /// <summary>
@@ -54,6 +78,12 @@ public class EditorsChoiceService
     private readonly ICollectionManager _collections;
     private readonly ILogger<EditorsChoiceService> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>How many earlier lists are down-weighted at a redraw (about a month at the default 7 days).</summary>
+    private const int HistoryLists = 4;
+
+    /// <summary>A title from a recent list keeps this share of its weight: the collection is meant to rotate.</summary>
+    private const double RecentWeight = 0.1;
 
     public EditorsChoiceService(PickEngine engine, CoverService covers, ILibraryManager library, IUserManager users, ICollectionManager collections, ILogger<EditorsChoiceService> logger)
     {
@@ -156,8 +186,9 @@ public class EditorsChoiceService
                 && now - drawn < TimeSpan.FromDays(cfg.EditorsChoiceKeepDays)
                 && state.ActiveSeasons.SequenceEqual(seasons);
 
-            // Kept: last redraw's down-weighting still applies. Redrawn: the current titles are down-weighted.
-            var (candidates, ctx, scoring) = Score(cfg, users, keep ? state.PreviousIds : state.Picks.Select(p => p.ItemId), now);
+            // Kept: last redraw's down-weighting still applies. Redrawn: the current titles and the last few lists are
+            // down-weighted, so the same high scorers don't come back week after week.
+            var (candidates, ctx, scoring) = Score(cfg, users, keep ? state.Recent() : state.Recent().Concat(state.Picks.Select(p => p.ItemId)), now);
             List<PickEntry> picks;
             if (keep)
             {
@@ -167,7 +198,11 @@ public class EditorsChoiceService
             else
             {
                 picks = PickEngine.SelectEditorsChoice(candidates, scoring, ctx.Active.Count > 0, Random.Shared);
-                state.PreviousIds = state.Picks.Select(p => p.ItemId).ToList();
+                if (state.Picks.Count > 0)
+                {
+                    state.Remember(HistoryLists);
+                }
+
                 state.GeneratedAt = now;
             }
 
@@ -227,7 +262,7 @@ public class EditorsChoiceService
                 return false;
             }
 
-            var (candidates, ctx, _) = Score(cfg, users, state.PreviousIds, DateTime.UtcNow);
+            var (candidates, ctx, _) = Score(cfg, users, state.Recent(), DateTime.UtcNow);
             var exclude = keys.ToHashSet();
 
             // A show is swapped for a show and a film for a film, when there's one to swap in.
@@ -241,6 +276,8 @@ public class EditorsChoiceService
             {
                 state.Picks[index] = replacement;
             }
+
+            state.Picks = PickEngine.SeasonalFirst(state.Picks, Random.Shared);
 
             await WriteCollectionAsync(cfg, state, ctx.Active.FirstOrDefault(), ct).ConfigureAwait(false);
             Save(state);
@@ -262,7 +299,8 @@ public class EditorsChoiceService
             now.ToLocalTime(),
             null,
             _engine.KeysFor(previousIds),
-            scoring.CollectionAware ? _engine.BuildSeries(users) : null);
+            scoring.CollectionAware ? _engine.BuildSeries(users) : null,
+            RecentWeight);
         // A banner shows a title over its backdrop, and Editor's Choice skips titles without one.
         var candidates = PickEngine.EditorsChoiceCandidates(_engine.BuildHouseholdCandidates(users, scoring, ctx, scoring.EditorsChoiceIncludeShows))
             .Where(c => c.Item.HasImage(ImageType.Backdrop))
