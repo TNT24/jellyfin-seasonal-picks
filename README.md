@@ -148,7 +148,7 @@ Each season has a date window (can wrap the new year), keywords (whole words in 
 | Valentine's | Feb 1 – 14 |
 | New Year | Dec 27 – Jan 2 |
 
-Each comes with common words, famous titles and TMDb keyword tags. Edit, add or remove them in the plugin settings. Dates that move each year are written relative to Easter Sunday (`easter-14` / `easter+1`) or to Chinese New Year (`lunar+0` / `lunar+14`).
+Each comes with common words, famous titles and TMDb keyword tags. Edit, add or remove them in the plugin settings. Dates are written the UK way (`25/12`); **Date format** on the Seasons tab switches to US (`12/25`), also for the Suggested screen and Discord messages. Dates that move each year are written relative to Easter Sunday (`easter-14` / `easter+1`) or to Chinese New Year (`lunar+0` / `lunar+14`).
 
 There are also **special days** that push their films to the front on the day but never hide them the rest of the year: Chinese New Year (New Year's Day to the Lantern Festival, following the lunar calendar), Pancake Day (Shrove Tuesday, 47 days before Easter), St Patrick's Day (Mar 17), Star Wars Day (May 4–5), Ghostbusters Day (Jun 8), Back to Hogwarts (Sep 1) and Bonfire Night (Nov 1–5).
 

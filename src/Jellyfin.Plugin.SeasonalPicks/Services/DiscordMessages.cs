@@ -28,14 +28,14 @@ public static class DiscordMessages
 
     /// <summary>A season (or special day) has started. <paramref name="lastDay"/> equal to <paramref name="today"/> = a one-day event.</summary>
     /// <param name="banner">The season's cover, shown full width under the films (<c>attachment://…</c>); null = none.</param>
-    public static JsonObject SeasonStarted(string season, string color, DateTime today, DateTime lastDay, string? playlistName, int playlistUsers, IReadOnlyList<DiscordFilm> films, string publicServerUrl, string? banner = null)
+    public static JsonObject SeasonStarted(string season, string color, DateTime today, DateTime lastDay, string? playlistName, int playlistUsers, IReadOnlyList<DiscordFilm> films, string publicServerUrl, string? banner = null, bool usDates = false)
     {
         var baseUrl = publicServerUrl.Trim().TrimEnd('/');
         var oneDay = lastDay.Date <= today.Date;
         var name = EscapeAndTruncate(season, MaxName);
         var content = oneDay
             ? $"🎉 **It's {name}!**"
-            : $"🎉 **{name} is here!** Until {lastDay.ToString("d MMMM", CultureInfo.InvariantCulture)}.";
+            : $"🎉 **{name} is here!** Until {DayAndMonth(lastDay, usDates)}.";
         if (playlistName is not null && playlistUsers > 0)
         {
             content += $" {Plural(playlistUsers, "user has", "users have")} a new **{EscapeAndTruncate(playlistName, MaxName)}** playlist.";
@@ -74,7 +74,7 @@ public static class DiscordMessages
     /// Jellyfin, and gives the poster when none was uploaded.
     /// </summary>
     /// <param name="lastDay">The last day of the one active season, for "until …"; null when there are none or several.</param>
-    public static JsonObject DailyPicks(string userName, IReadOnlyList<string> seasons, IReadOnlyList<DiscordFilm> films, string color, string publicServerUrl, DateTime today, DateTime? lastDay = null)
+    public static JsonObject DailyPicks(string userName, IReadOnlyList<string> seasons, IReadOnlyList<DiscordFilm> films, string color, string publicServerUrl, DateTime today, DateTime? lastDay = null, bool usDates = false)
     {
         var baseUrl = publicServerUrl.Trim().TrimEnd('/');
         var content = $"🍿 **Today's picks for {EscapeAndTruncate(userName, MaxName)}**" + (seasons.Count > 0 ? $" · {EscapeAndTruncate(string.Join(" & ", seasons), MaxName * 2)}" : string.Empty);
@@ -101,7 +101,7 @@ public static class DiscordMessages
         {
             ["description"] = description.ToString(),
             ["color"] = Color(color),
-            ["footer"] = new JsonObject { ["text"] = Footer(seasons, today, lastDay) },
+            ["footer"] = new JsonObject { ["text"] = Footer(seasons, today, lastDay, usDates) },
         };
 
         var top = films[0];
@@ -114,6 +114,10 @@ public static class DiscordMessages
 
         return Message(content, [embed]);
     }
+
+    /// <summary>"31 October", or "October 31" for US dates.</summary>
+    private static string DayAndMonth(DateTime date, bool usDates)
+        => date.ToString(usDates ? "MMMM d" : "d MMMM", CultureInfo.InvariantCulture);
 
     /// <summary>"1h 36m", or "45m" under an hour.</summary>
     internal static string Runtime(TimeSpan time)
@@ -153,7 +157,7 @@ public static class DiscordMessages
     }
 
     /// <summary>"Halloween · until 31 October · new picks every morning", or only the last part outside a season.</summary>
-    private static string Footer(IReadOnlyList<string> seasons, DateTime today, DateTime? lastDay)
+    private static string Footer(IReadOnlyList<string> seasons, DateTime today, DateTime? lastDay, bool usDates)
     {
         var parts = new List<string>();
         if (seasons.Count > 0)
@@ -162,7 +166,7 @@ public static class DiscordMessages
             parts.Add(names.Length <= MaxName * 2 ? names : names[..(MaxName * 2)] + "…");
             if (seasons.Count == 1 && lastDay is DateTime last)
             {
-                parts.Add(last.Date <= today.Date ? "today only" : "until " + last.ToString("d MMMM", CultureInfo.InvariantCulture));
+                parts.Add(last.Date <= today.Date ? "today only" : "until " + DayAndMonth(last, usDates));
             }
         }
 

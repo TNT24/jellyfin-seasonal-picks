@@ -2,6 +2,10 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.12.1 - 2026-12-28
+- Dates are written the UK way, day first: 25/12 in the season start and end boxes, and 28 Dec 2026 on the Suggested screen.
+- New: a "Date format" setting on the Seasons tab switches to US dates (12/25, Dec 25) on the settings page, the Suggested screen and in Discord messages. Your seasons' dates stay the same.
+
 ## 1.12.0 - 2026-12-06
 - New: a "Recently added" share in Editor's Choice for titles added to your library lately that nobody has watched, labelled "Recently added". Set its share and how many days count as recent on the Editor's Choice tab.
 - New: "Reset shares to recommended" button on the Editor's Choice tab: in-season 35%, new releases 40%, recently added 40%, shows 30%.

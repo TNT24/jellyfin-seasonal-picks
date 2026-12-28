@@ -8,6 +8,7 @@
     var HOME_ROW = __SP_HOME_ROW__;
     var HOME_POS = __SP_HOME_POS__; // 0 = top, n = after the nth home row, -1 = bottom
     var HOME_THUMB = __SP_HOME_THUMB__; // landscape (Thumb / backdrop) cards instead of posters
+    var DATE_LOCALE = '__SP_DATE_LOCALE__'; // en-GB = day first, en-US = month first
     var TITLE = __SP_TITLE__;
     if (!ENABLED || window.__seasonalPicksLoaded) return;
     window.__seasonalPicksLoaded = true;
@@ -222,7 +223,7 @@
                 return '<button class="sp-btn sp-filter" data-filter="' + f[0] + '" aria-pressed="' + (filter === f[0]) + '">' + f[1] + ' (' + counts[f[0]] + ')</button>';
             }).join('');
         var shown = data.picks.filter(function (p) { return filter === 'all' || p.kind === filter; });
-        var updated = data.generatedAt ? new Date(data.generatedAt).toLocaleString() : 'never';
+        var updated = data.generatedAt ? new Date(data.generatedAt).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
 
         overlay.querySelector('.sp-wrap').innerHTML =
             '<div class="sp-head"><div><h1>' + esc(TITLE) + '</h1><div class="sp-seasons">' + chips + '</div></div>' +

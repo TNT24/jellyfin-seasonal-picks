@@ -433,6 +433,13 @@
                     <div class="sp-section">
                         <h2>Seasons and special days</h2>
                         <p class="sp-hint">Tap a season to edit it. Keywords match whole words in the title or overview; tags match exactly. Both count as a strong match; genres count as a weaker one. "Hide out of season" keeps strong matches out of picks for the rest of the year; a film that matches several seasons belongs to the one with the highest boost. Dates are MM-DD, or for days that move each year, relative to Easter Sunday (e.g. easter-14 to easter+1) or Chinese New Year (e.g. lunar+0 to lunar+14).</p>
+                        <div class="selectContainer">
+                            <select is="emby-select" id="DateFormat" label="Date format">
+                                <option value="UK">UK: day first (25/12, 25 Dec)</option>
+                                <option value="US">US: month first (12/25, Dec 25)</option>
+                            </select>
+                            <div class="fieldDescription">Used on this page, on the Suggested screen and in Discord messages.</div>
+                        </div>
                         <div class="sp-today" id="spToday"></div>
                         <div id="spSeasons"></div>
                         <button is="emby-button" type="button" class="raised" id="spAddSeason"><span>Add a day or season</span></button>
@@ -517,12 +524,16 @@
             function list(s) { return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
             function slug(name) { return (String(name || '').toLowerCase().match(/[a-z0-9]/g) || []).join('') || 'season'; }
             function pad(n) { return (n < 10 ? '0' : '') + n; }
-            function md(m, d) { return pad(m) + '-' + pad(d); }
+            var usDates = false; // the Date format setting: false = UK (day first), true = US (month first)
+            function md(m, d) { return usDates ? pad(m) + '/' + pad(d) : pad(d) + '/' + pad(m); }
+            function dayMonth(d, m) { return usDates ? MONTHS[m - 1] + ' ' + d : d + ' ' + MONTHS[m - 1]; }
             function parseMd(s) {
                 var m = /^\s*(\d{1,2})\s*[-\/]\s*(\d{1,2})\s*$/.exec(s || '');
                 if (!m) return null;
-                var mo = +m[1], d = +m[2];
-                return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? [mo, d] : null;
+                function valid(mo, d) { return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? [mo, d] : null; }
+                var a = +m[1], b = +m[2];
+                // Typed the other way round and only possible that way (12/25 in UK format): take it as meant.
+                return usDates ? valid(a, b) || valid(b, a) : valid(b, a) || valid(a, b);
             }
             // "easter-14", "easter+1", "lunar+14": days relative to Easter Sunday or to Chinese (Lunar) New Year,
             // whose dates move every year.
@@ -604,10 +615,10 @@
             function whenText(s) {
                 var win = movingWindow(s, new Date().getFullYear());
                 if (win) {
-                    var from = win.from.getDate() + ' ' + MONTHS[win.from.getMonth()], to = win.to.getDate() + ' ' + MONTHS[win.to.getMonth()];
+                    var from = dayMonth(win.from.getDate(), win.from.getMonth() + 1), to = dayMonth(win.to.getDate(), win.to.getMonth() + 1);
                     return 'This year: ' + (from === to ? from : from + ' to ' + to);
                 }
-                var a = s.StartDay + ' ' + MONTHS[s.StartMonth - 1], b = s.EndDay + ' ' + MONTHS[s.EndMonth - 1];
+                var a = dayMonth(s.StartDay, s.StartMonth), b = dayMonth(s.EndDay, s.EndMonth);
                 return a === b ? 'On ' + a + ' each year' : a + ' to ' + b + ' each year';
             }
 
@@ -912,8 +923,8 @@
                     '<button is="emby-button" type="button" class="raised" data-remove title="Remove season">Remove</button>' +
                     '</div>' +
                     '<div class="sp-grid2">' +
-                    '<div class="inputContainer"><input is="emby-input" type="text" data-f="Start" label="Starts (MM-DD, easter-14 or lunar+0)" value="' + startText + '"></div>' +
-                    '<div class="inputContainer"><input is="emby-input" type="text" data-f="End" label="Ends (MM-DD, easter+1 or lunar+14)" value="' + endText + '"></div>' +
+                    '<div class="inputContainer"><input is="emby-input" type="text" data-f="Start" label="Starts (' + (usDates ? 'MM/DD' : 'DD/MM') + ', easter-14 or lunar+0)" value="' + startText + '"></div>' +
+                    '<div class="inputContainer"><input is="emby-input" type="text" data-f="End" label="Ends (' + (usDates ? 'MM/DD' : 'DD/MM') + ', easter+1 or lunar+14)" value="' + endText + '"></div>' +
                     '<div class="inputContainer"><input is="emby-input" type="number" step="0.5" min="0" data-f="Boost" label="Boost" value="' + esc(s.Boost) + '"></div>' +
                     '</div>' +
                     '<div class="inputContainer"><input is="emby-input" type="text" data-f="Keywords" label="Keywords" value="' + esc((s.Keywords || []).join(', ')) + '"></div>' +
@@ -1115,7 +1126,7 @@
                 if (next) {
                     var days = Math.round((next.date - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
                     chips.push('<span class="sp-chip" style="--c:' + esc(next.season.Color) + '"><i></i>Next: <b>' + esc(next.season.Name) + '</b> ' +
-                        (days === 1 ? 'tomorrow' : 'in ' + days + ' days') + ', ' + next.date.getDate() + ' ' + MONTHS[next.date.getMonth()] + '</span>');
+                        (days === 1 ? 'tomorrow' : 'in ' + days + ' days') + ', ' + dayMonth(next.date.getDate(), next.date.getMonth() + 1) + '</span>');
                 }
                 if (!chips.length) chips.push('<span class="sp-chip">No seasons turned on</span>');
                 $('#spStatus').innerHTML = chips.join('');
@@ -1202,6 +1213,8 @@
                     $('#ExcludeTags').value = (config.ExcludeTags || []).join(', ');
                     $('#DefaultCoverColor').value = config.DefaultCoverColor || '#3A6EA5';
                     $('#HomeRowPosition').value = String(config.HomeRowPosition || 0);
+                    usDates = config.DateFormat === 'US';
+                    $('#DateFormat').value = usDates ? 'US' : 'UK';
                     $('#HomeRowCardStyle').value = config.HomeRowCardStyle === 'Thumb' ? 'Thumb' : 'Portrait';
 
                     var libIds = config.LibraryIds || [];
@@ -1321,7 +1334,7 @@
 
             function prettyDate(iso) {
                 var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-                return m ? (+m[3]) + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1] : iso;
+                return m ? dayMonth(+m[3], +m[2]) + (usDates ? ', ' : ' ') + m[1] : iso;
             }
 
             function collect() {
@@ -1346,6 +1359,7 @@
                 config.DiscordPicksCount = Math.min(10, Math.max(1, Math.round(num('DiscordPicksCount', 5))));
                 config.PublicServerUrl = $('#PublicServerUrl').value.trim();
                 config.HomeRowPosition = parseInt($('#HomeRowPosition').value, 10) || 0;
+                config.DateFormat = $('#DateFormat').value;
                 config.HomeRowCardStyle = $('#HomeRowCardStyle').value;
                 config.DefaultCoverColor = $('#DefaultCoverColor').value;
                 var defaultCard = $('#spDefaultCard');
@@ -1578,6 +1592,14 @@
             }
             page.addEventListener('input', onEdit);
             page.addEventListener('change', onEdit);
+
+            // Rewrite every date on the page in the chosen format, keeping unsaved edits.
+            $('#DateFormat').addEventListener('change', function () {
+                var seasons = readSeasons(); // read the boxes in the old format first
+                usDates = this.value === 'US';
+                renderSeasons(seasons);
+                loadChangelog();
+            });
 
             // ---------- uploads (finished covers and background pictures) ----------
             var pending = null;

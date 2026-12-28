@@ -97,7 +97,8 @@ public class DiscordService
                             withPlaylist,
                             Films(sample),
                             cfg.PublicServerUrl,
-                            cover?.Reference),
+                            cover?.Reference,
+                            cfg.UsDates),
                         s =>
                         {
                             AddOnce(s.AnnouncedSeasons, name);
@@ -167,7 +168,8 @@ public class DiscordService
                             (season ?? active.FirstOrDefault())?.Color ?? cfg.DefaultCoverColor,
                             cfg.PublicServerUrl,
                             today,
-                            footerSeason is null ? null : LastDay(footerSeason, today)),
+                            footerSeason is null ? null : LastDay(footerSeason, today),
+                            cfg.UsDates),
                         s => s.PicksPostedOn = Day(today),
                         posters));
                 }

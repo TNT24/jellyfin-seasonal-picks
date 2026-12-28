@@ -62,6 +62,19 @@ public class DiscordTests
     }
 
     [Fact]
+    public void Us_date_format_puts_the_month_first()
+    {
+        var last = new DateTime(2026, 10, 31);
+        var start = DiscordMessages.SeasonStarted("Halloween", "#FF7518", Oct18, last, null, 0, new[] { Film }, string.Empty, usDates: true);
+        Assert.Contains("Until October 31.", start["content"]!.GetValue<string>());
+
+        var daily = DiscordMessages.DailyPicks("mark", new[] { "Halloween" }, new[] { Film }, "#FF7518", string.Empty, Oct18, last, usDates: true);
+        Assert.Contains("until October 31", daily["embeds"]![0]!["footer"]!["text"]!.GetValue<string>());
+
+        Assert.False(new Configuration.PluginConfiguration().UsDates); // UK unless changed
+    }
+
+    [Fact]
     public void One_day_event_and_no_films()
     {
         var day = new DateTime(2026, 5, 4);

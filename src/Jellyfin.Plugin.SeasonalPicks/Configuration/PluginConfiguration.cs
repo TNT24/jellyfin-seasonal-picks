@@ -183,6 +183,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Layout of the out-of-season cover.</summary>
     public CoverStyle DefaultCover { get; set; } = new();
 
+    /// <summary>How dates are written: "UK" (day first, 25/12) or "US" (month first, 12/25).</summary>
+    public string DateFormat { get; set; } = "UK";
+
+    /// <summary>True when dates are written month first.</summary>
+    internal bool UsDates => string.Equals(DateFormat, "US", StringComparison.OrdinalIgnoreCase);
+
     // ---- Seasons ----
     public SeasonRule[] Seasons { get; set; } = SeasonRule.Defaults();
 
