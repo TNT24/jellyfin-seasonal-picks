@@ -55,7 +55,7 @@ public class SeasonalPicksController : ControllerBase
             state = await _picks.RefreshUserAsync(user, WritesPlaylist(user), ct).ConfigureAwait(false);
         }
 
-        return ToResponse(state);
+        return ToResponse(state, user);
     }
 
     /// <summary>Reroll the calling user's picks now.</summary>
@@ -69,7 +69,7 @@ public class SeasonalPicksController : ControllerBase
             return Unauthorized();
         }
 
-        return ToResponse(await _picks.RefreshUserAsync(user, WritesPlaylist(user), ct).ConfigureAwait(false));
+        return ToResponse(await _picks.RefreshUserAsync(user, WritesPlaylist(user), ct).ConfigureAwait(false), user);
     }
 
     /// <summary>Swap one pick out: "not now" (30 days) or forever.</summary>
@@ -83,7 +83,7 @@ public class SeasonalPicksController : ControllerBase
             return Unauthorized();
         }
 
-        return ToResponse(await _picks.SwapAsync(user, itemId, forever, ct).ConfigureAwait(false));
+        return ToResponse(await _picks.SwapAsync(user, itemId, forever, ct).ConfigureAwait(false), user);
     }
 
     /// <summary>Bring back everything the calling user hid or snoozed.</summary>
@@ -459,7 +459,7 @@ public class SeasonalPicksController : ControllerBase
 
     private bool WritesPlaylist(User user) => (Plugin.Instance?.Configuration.EnablePlaylists ?? true) && _picks.IsEnabledFor(user);
 
-    private PicksResponse ToResponse(UserPickState state)
+    private PicksResponse ToResponse(UserPickState state, User user)
     {
         return new PicksResponse
         {
@@ -470,15 +470,16 @@ public class SeasonalPicksController : ControllerBase
                 .ToArray(),
             PlaylistId = state.PlaylistId?.ToString("N"),
             HiddenCount = state.Hidden.Count + state.Snoozed.Count,
-            Picks = ToDtos(state.Picks)
+            Picks = ToDtos(state.Picks, user)
         };
     }
 
-    private PickDto[] ToDtos(IEnumerable<PickEntry> entries)
+    /// <summary>With a user, leaves out saved picks that user may no longer see.</summary>
+    private PickDto[] ToDtos(IEnumerable<PickEntry> entries, User? user = null)
     {
         return entries
             .Select(p => (p, item: _library.GetItemById(p.ItemId)))
-            .Where(x => x.item is not null)
+            .Where(x => x.item is not null && (user is null || x.item.IsVisible(user)))
             .Select(x => new PickDto
             {
                 Id = x.item!.Id.ToString("N"),

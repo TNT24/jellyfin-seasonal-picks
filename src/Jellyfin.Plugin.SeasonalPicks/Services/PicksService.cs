@@ -244,6 +244,12 @@ public class PicksService
             var state = _store.Load(user.Id);
             PruneSnoozed(state, now);
 
+            // Any signed-in user can call this, so don't store ids of things that don't exist or that they can't see.
+            if (_library.GetItemById(itemId) is not { } item || !item.IsVisible(user))
+            {
+                return state;
+            }
+
             if (forever)
             {
                 if (!state.Hidden.Contains(itemId))
@@ -256,7 +262,7 @@ public class PicksService
                 state.Snoozed[itemId] = now.AddDays(30);
             }
 
-            var key = _library.GetItemById(itemId) is { } item ? PickEngine.MovieKey(item) : null;
+            var key = PickEngine.MovieKey(item);
             if (key is not null && ReplaceKey(user, state, cfg, key, now))
             {
                 await AfterPicksChangedAsync(user, state, cfg, ct).ConfigureAwait(false);
