@@ -9,6 +9,22 @@
         "imageUrl":  "https://raw.githubusercontent.com/TNT24/jellyfin-seasonal-picks/main/docs/logo.png",
         "versions":  [
                          {
+                             "version":  "1.12.3.12",
+                             "changelog":  "\"Save and refresh everyone now\" no longer makes you wait. It starts the \"Refresh Seasonal Picks\" scheduled task and you can leave the page; see its progress under Scheduled Tasks. If a refresh is already running, another one runs after it, so your new settings are used.",
+                             "targetAbi":  "12.1.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.12.3/SeasonalPicks_1.12.3.12.zip",
+                             "checksum":  "96592ea0f8a595aa28a79e12f32abafb",
+                             "timestamp":  "2026-12-30T14:08:26.8324552Z"
+                         },
+                         {
+                             "version":  "1.12.3.11",
+                             "changelog":  "\"Save and refresh everyone now\" no longer makes you wait. It starts the \"Refresh Seasonal Picks\" scheduled task and you can leave the page; see its progress under Scheduled Tasks. If a refresh is already running, another one runs after it, so your new settings are used.",
+                             "targetAbi":  "10.11.0.0",
+                             "sourceUrl":  "https://github.com/TNT24/jellyfin-seasonal-picks/releases/download/v1.12.3/SeasonalPicks_1.12.3.11.zip",
+                             "checksum":  "a11612406ae32023510623fc46307f97",
+                             "timestamp":  "2026-12-30T14:08:26.8324552Z"
+                         },
+                         {
                              "version":  "1.12.2.12",
                              "changelog":  "Security: the Suggested screen leaves out saved picks you are no longer allowed to see, for example after a library or age limit changed. \"Not now\" and \"Never\" only accept titles you can see, so made-up entries can no longer fill up the saved list.",
                              "targetAbi":  "12.1.0.0",
