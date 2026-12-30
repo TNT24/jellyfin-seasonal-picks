@@ -2,6 +2,10 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.12.3 - 2026-12-30
+- "Save and refresh everyone now" no longer makes you wait. It starts the "Refresh Seasonal Picks" scheduled task and you can leave the page; see its progress under Scheduled Tasks.
+- If a refresh is already running, another one runs after it, so your new settings are used.
+
 ## 1.12.2 - 2026-12-30
 - Security: the Suggested screen leaves out saved picks you are no longer allowed to see, for example after a library or age limit changed.
 - "Not now" and "Never" only accept titles you can see, so made-up entries can no longer fill up the saved list.
