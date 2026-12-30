@@ -2,6 +2,10 @@
 
 The settings page shows this list under **What's new**. The newest version goes first.
 
+## 1.12.2 - 2026-12-30
+- Security: the Suggested screen leaves out saved picks you are no longer allowed to see, for example after a library or age limit changed.
+- "Not now" and "Never" only accept titles you can see, so made-up entries can no longer fill up the saved list.
+
 ## 1.12.1 - 2026-12-28
 - Dates are written the UK way, day first: 25/12 in the season start and end boxes, and 28 Dec 2026 on the Suggested screen.
 - New: a "Date format" setting on the Seasons tab switches to US dates (12/25, Dec 25) on the settings page, the Suggested screen and in Discord messages. Your seasons' dates stay the same.
