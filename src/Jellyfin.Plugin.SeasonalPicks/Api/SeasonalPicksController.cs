@@ -10,8 +10,10 @@ using System.Text.Json.Serialization;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.SeasonalPicks.Configuration;
 using Jellyfin.Plugin.SeasonalPicks.Services;
+using Jellyfin.Plugin.SeasonalPicks.Tasks;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -134,13 +136,16 @@ public class SeasonalPicksController : ControllerBase
         };
     }
 
-    /// <summary>Admin: refresh every enabled user and the mirror folder now.</summary>
+    /// <summary>
+    /// Admin: start the "Refresh Seasonal Picks" scheduled task and return without waiting for it. If it's already
+    /// running, it runs again afterwards, so settings saved in the meantime are used.
+    /// </summary>
     [HttpPost("RefreshAll")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<ActionResult> RefreshAll(CancellationToken ct)
+    public ActionResult RefreshAll([FromServices] ITaskManager tasks)
     {
-        await _picks.RefreshAllAsync(new Progress<double>(), ct).ConfigureAwait(false);
-        return NoContent();
+        tasks.QueueScheduledTask<RefreshPicksTask>();
+        return Accepted();
     }
 
     /// <summary>Admin: send a test message to the saved Discord webhook.</summary>

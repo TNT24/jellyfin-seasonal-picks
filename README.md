@@ -216,7 +216,7 @@ plugin's data folder.
 All under `/SeasonalPicks`, authenticated as the calling user:
 
 - `GET Picks`, `POST Refresh`, `POST Picks/{id}/Swap?forever=true|false`, `POST Unhide`
-- Admin: `POST RefreshAll`, `POST Preview?userId=` (body: settings JSON, or empty for the saved ones), `GET Changelog`
+- Admin: `POST RefreshAll` (starts the scheduled task and returns straight away), `POST Preview?userId=` (body: settings JSON, or empty for the saved ones), `GET Changelog`
 - Admin, covers: `POST|DELETE Covers/{key}` (finished cover), `POST|DELETE Covers/{key}/Background` (picture behind the design), `POST Covers/{key}/Rename?to=`, `GET Covers/{key}/Preview?wide=`, `POST Covers/Render?wide=&useUpload=` (body: a design from the settings page)
 
 ---

@@ -1413,8 +1413,7 @@
                     Dashboard.showLoadingMsg();
                     return ApiClient.fetch({ url: ApiClient.getUrl('SeasonalPicks/RefreshAll'), type: 'POST' }).then(function () {
                         Dashboard.hideLoadingMsg();
-                        page.querySelectorAll('.sp-covercard').forEach(refreshSmall);
-                        Dashboard.alert('Picks, playlists and covers refreshed.');
+                        Dashboard.alert('Saved. The refresh is running in the background, so you can leave this page. See its progress under Scheduled Tasks.');
                     });
                 }).catch(function () {
                     Dashboard.hideLoadingMsg();
